@@ -89,8 +89,27 @@ COLOSSI = {
 }
 CHARACTER_PREFIXES = ("player", "horse", "girl", "dormin", "shaman", "guard", "guad", "baby",
                       "deer", "lizard", "eagle", "hawk", "fish", "turtle", "bat", "evis")
-MAP_RE = re.compile(r"^(?P<cell>[a-z0-9]+)_(?P<area>[a-z0-9]+)_(?P<x>[mp]\d\d)_(?P<y>[mp]\d\d)_lyr(?P<layer>\d+)$",
-                    re.I)
+MAP_RE = re.compile(r"^(?P<prefix>.+)_(?P<x>[mp]\d\d)_(?P<y>[mp]\d\d)_lyr(?P<layer>\d+)$", re.I)
+GRID_CELL_RE = re.compile(r"^[a-j]\d$", re.I)
+
+
+def map_cell(name):
+    """(cell, terrain set) of a map chunk's name, or None.
+
+    Chunks are named <cell>_<set>_<x>_<y>_lyr<layer>: the cell is a square of the world grid
+    (a0...j9) or a named place (arena, kirins_hill, sanctuary...), the set names the terrain
+    family it was built from, often the cell itself ("e5_e5", "kirins_hill_kirins_hill",
+    "a1_oh", "sanctuary_f8")."""
+    m = MAP_RE.match(name)
+    if not m:
+        return None
+    words = m.group("prefix").split("_")
+    half = len(words) // 2
+    if len(words) % 2 == 0 and words[:half] == words[half:]:
+        return "_".join(words[:half]), "_".join(words[:half])
+    if GRID_CELL_RE.match(words[0]):
+        return words[0], "_".join(words[1:])
+    return "_".join(words[:-1]), words[-1]
 
 
 def colossus_of(name):
@@ -102,9 +121,9 @@ def colossus_of(name):
 
 def folder_for(name):
     """Category folder (relative) for a model name."""
-    m = MAP_RE.match(name)
-    if m:
-        return os.path.join("Map", m.group("area") if m.group("area") != m.group("cell") else m.group("cell"))
+    cell = map_cell(name)
+    if cell:
+        return os.path.join("Map", cell[0])
     col = colossus_of(name)
     if col:
         return os.path.join("Colossi", COLOSSI[col])
@@ -309,9 +328,9 @@ def cmd_rip(args):
         except (NmoError, ValueError, IndexError) as ex:
             errors.append(f"{name}\t{e.container}\t{ex}")
             continue
-        mm = MAP_RE.match(name)
-        if mm and args.combine_maps:
-            map_parts[mm.group("cell")].append((m, e))
+        cell = map_cell(name)
+        if cell and args.combine_maps:
+            map_parts[cell[0]].append((m, e))
         try:
             rip = build_ripped(sname, [(m, e.container, e.offset)], lib, args,
                                comment=f"NICO.DAT {e.container} {e.name}")
