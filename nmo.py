@@ -220,6 +220,15 @@ def parse_vertex_block(sec, off, size, stats):
     return batches
 
 
+def is_normals(v, n):
+    """Map chunks put other vectors (lengths up to ~8: wind sway, caustics...) where characters
+    keep their normals; only unit vectors are taken as normals."""
+    if v is None or len(v) != n:
+        return False
+    length = np.linalg.norm(v, axis=1)
+    return bool(((length > 0.8) & (length < 1.2)).mean() > 0.9)
+
+
 # triangles ------------------------------------------------------------------------------------
 
 def strip_triangles(n, base=0):
@@ -321,7 +330,7 @@ def parse_nmo(data, name=""):
         for b in batches:
             n = len(b.pos)
             P.append(b.pos)
-            N.append(b.nrm if b.nrm is not None and len(b.nrm) == n else np.full((n, 3), np.nan))
+            N.append(b.nrm if is_normals(b.nrm, n) else np.full((n, 3), np.nan))
             U.append(b.uv if b.uv is not None and len(b.uv) == n else np.zeros((n, 2)))
             C.append(b.col if b.col is not None and len(b.col) == n else np.full((n, 4), 0x80, np.uint8))
             if b.skin is not None and len(b.skin[0]) == n:
