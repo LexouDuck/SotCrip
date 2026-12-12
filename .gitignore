@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+sotc_models/
+test/
+*.zip
+.sotcrip_index_*.json
