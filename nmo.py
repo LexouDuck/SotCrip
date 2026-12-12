@@ -91,7 +91,7 @@ class Surface:
         alpha = self.gs.get(0x42, self.gs.get(0x43))
         if alpha is None:
             return None
-        a, b, c, d = alpha & 3, (alpha >> 2) & 3, (alpha >> 4) & 3, (alpha >> 6) & 3
+        a, b, d = alpha & 3, (alpha >> 2) & 3, (alpha >> 6) & 3
         if (a, b, d) == (0, 2, 1):
             return "add"
         if (a, b, d) in ((2, 0, 1), (1, 0, 1)):
@@ -141,7 +141,6 @@ def parse_vertex_block(sec, off, size, stats):
     if end > len(sec):
         raise NmoError("vertex block runs past the section")
     pos = off + 12
-    stmod = 0
 
     def close():
         nonlocal cur
@@ -197,7 +196,6 @@ def parse_vertex_block(sec, off, size, stats):
         if c in (0x01, 0x02, 0x03, 0x04, 0x06, 0x07, 0x10, 0x11, 0x13):
             continue
         if c == 0x05:                      # STMOD
-            stmod = imm & 3
             continue
         if c in (0x14, 0x15, 0x17):        # MSCAL, MSCALF, MSCNT: the batch is kicked
             close()

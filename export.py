@@ -261,7 +261,7 @@ def write_dae(folder, model):
             diffuse = "<color>0.8 0.8 0.8 1</color>"
         tr = ""
         if m["blend"] or (m["cutout"] and m["texture"] is not None and m["texture"].has_alpha):
-            tr = (f'<transparent opaque="A_ONE">' + (f'<texture texture="samp" texcoord="UVMap"/>'
+            tr = ('<transparent opaque="A_ONE">' + ('<texture texture="samp" texcoord="UVMap"/>'
                   if m["texture"] is not None else "<color>1 1 1 1</color>") + "</transparent>"
                   f"<transparency><float>{BLEND_ALPHA.get(m['blend'], 1.0)}</float></transparency>")
         ds = ('<extra><technique profile="GOOGLEEARTH"><double_sided>1</double_sided></technique></extra>'
@@ -317,7 +317,7 @@ def write_dae(folder, model):
     X.append("</library_geometries>")
     X.append(f'<library_visual_scenes><visual_scene id="scene" name="{escape(name)}">'
              f'<node id="root" name="{escape(name)}" type="NODE">' + "".join(nodes) + "</node>"
-             f'</visual_scene></library_visual_scenes><scene><instance_visual_scene url="#scene"/></scene>')
+             '</visual_scene></library_visual_scenes><scene><instance_visual_scene url="#scene"/></scene>')
     X.append("</COLLADA>")
     with open(os.path.join(folder, f"{name}.dae"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(X) + "\n")
