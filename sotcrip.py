@@ -31,6 +31,7 @@ from nicodat import Entry, NicoDat
 from nmo import NmoError, parse_nmo
 from nto import NtoError, decode_nto_file
 from skb import SkbError, parse_skb
+from anb import AnbError, parse_anb
 
 VERSION = "0.1"
 
@@ -221,6 +222,46 @@ class Skeletons:
         return None
 
 
+class Animations:
+    """The animation clips (.anb) of each skeleton: anim/<skeleton>_<clip>.anb, the clip going to
+    the longest skeleton name that starts it (player_A_head_* to player_A_head, not player_A),
+    decoded once per skeleton."""
+
+    def __init__(self, nd, skeleton_keys, fps):
+        self.nd, self.fps = nd, fps
+        self.by_skel = defaultdict(dict)
+        keys = sorted(skeleton_keys, key=len, reverse=True)
+        for e in nd.entries:
+            if e.kind != "anb":
+                continue
+            stem = os.path.splitext(e.name.replace("\\", "/").rsplit("/", 1)[-1])[0]
+            low = stem.lower()
+            for k in keys:
+                if low.startswith(k + "_"):
+                    self.by_skel[k].setdefault(stem[len(k) + 1:], e)
+                    break
+        self.cache = {}
+        self.failed = Counter()
+
+    def clips(self, skel, mirror=True):
+        key = skel.name.lower()
+        if key not in self.cache:
+            out = []
+            for clip, e in sorted(self.by_skel.get(key, {}).items(), key=lambda kv: kv[0].lower()):
+                try:
+                    c = parse_anb(self.nd.read(e), clip)
+                except (AnbError, ValueError, IndexError) as ex:
+                    self.failed[f"{e.name}: {ex}"] += 1
+                    continue
+                if c.bones != len(skel.bones):
+                    self.failed[f"{e.name}: {c.bones} bones, its skeleton has {len(skel.bones)}"] += 1
+                    continue
+                out.append(export.Animation(clip, np.arange(c.frames) / self.fps,
+                                            mirror_rotations(c.rotations, mirror)))
+            self.cache = {key: out}             # one skeleton's clips at a time (models are sorted)
+        return self.cache[key]
+
+
 def max_skin_bone(model, lod):
     top = -1
     for mesh in model.meshes:
@@ -405,6 +446,7 @@ def cmd_rip(args):
     nd = open_index(args.nicodat, args.cache or args.output)
     lib = Library(nd)
     skels = Skeletons(nd)
+    anims = Animations(nd, skels.keys, args.fps) if args.anims != "none" else None
     only = [s.strip() for s in args.only.split(",")] if args.only else None
     print("  finding the distinct models...")
     models = unique_models(nd, only)
@@ -430,8 +472,10 @@ def cmd_rip(args):
             top = max_skin_bone(m, args.lod)
             if top >= 0 and not args.no_rig:
                 skel = skels.find(name, e.container, top)
+            clips = anims.clips(skel, not args.no_mirror) if skel is not None and anims else []
             rip = build_ripped(sname, [(m, e.container, e.offset)], lib, args,
-                               comment=f"NICO.DAT {e.container} {e.name}", skeleton=skel)
+                               comment=f"NICO.DAT {e.container} {e.name}", skeleton=skel,
+                               animations=clips)
             v, t = rip.counts()
             if t == 0:
                 errors.append(f"{name}\t{e.container}\tno triangles at LOD {args.lod}")
@@ -441,7 +485,8 @@ def cmd_rip(args):
             missing = sum(1 for k in rip.materials.values() if k["texture"] is None)
             manifest.append([os.path.relpath(folder, args.output), name, e.container, str(len(entries)),
                              str(v), str(t), str(len(rip.textures())), str(missing),
-                             f"{m.lod_count}", skel.name if skel else "", "; ".join(m.warnings[:3])])
+                             f"{m.lod_count}", skel.name if skel else "", str(len(clips)),
+                             "; ".join(m.warnings[:3])])
         except Exception as ex:      # keep going: one bad model must not stop the batch
             errors.append(f"{name}\t{e.container}\t{type(ex).__name__}: {ex}")
             if args.debug:
@@ -452,7 +497,7 @@ def cmd_rip(args):
     if args.combine_maps:
         combine_maps(args, map_parts, lib, manifest, errors)
     with open(os.path.join(args.output, "manifest.tsv"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("folder\tname\tcontainer\tcopies\tvertices\ttriangles\ttextures\tuntextured_materials\tlod_count\tskeleton\tnotes\n")
+        f.write("folder\tname\tcontainer\tcopies\tvertices\ttriangles\ttextures\tuntextured_materials\tlod_count\tskeleton\tanimations\tnotes\n")
         for row in manifest:
             f.write("\t".join(row) + "\n")
     with open(os.path.join(args.output, "errors.txt"), "w", encoding="utf-8", newline="\n") as f:
@@ -462,6 +507,8 @@ def cmd_rip(args):
             f.write(f"texture\t{k}\t{n}x\n")
         for k, n in skels.failed.most_common():
             f.write(f"skeleton\t{k}\t{n}x\n")
+        for k, n in (anims.failed.most_common() if anims else []):
+            f.write(f"animation\t{k}\t{n}x\n")
         for line in nd.errors:
             f.write(f"container\t{line}\n")
     print(f"  wrote {len(manifest)} models to {args.output} "
@@ -481,7 +528,7 @@ def combine_maps(args, map_parts, lib, manifest, errors):
         export.write_all(folder, rip, args.embed_textures)
         v, t = rip.counts()
         manifest.append([os.path.relpath(folder, args.output), name, "-", str(len(parts)), str(v), str(t),
-                         str(len(rip.textures())), "", "", "", "combined map cell"])
+                         str(len(rip.textures())), "", "", "", "", "combined map cell"])
 
 
 SAMPLE_MODELS = ["knight_A", "minotaur_A", "bird_A", "boss_A", "girl_A", "player_A_dummy", "player_A*",
@@ -582,6 +629,9 @@ def main(argv=None):
     p.add_argument("--no-mirror", action="store_true", help="keep the game's left-handed coordinates")
     p.add_argument("--no-vertex-colors", action="store_true")
     p.add_argument("--no-rig", action="store_true", help="no skeletons: plain meshes in their rest pose")
+    p.add_argument("--anims", choices=("all", "none"), default="all",
+                   help="put every animation of a rigged model's skeleton in its glTF (default), or none")
+    p.add_argument("--fps", type=float, default=30.0, help="animation frame rate (default 30)")
     p.add_argument("--embed-textures", action="store_true", help="put the textures inside the .bin too")
     p.add_argument("--debug", action="store_true")
     p.set_defaults(func=cmd_rip)
