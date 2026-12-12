@@ -18,7 +18,9 @@ No GUI and no Blender needed: plain Python 3.9+ with `numpy` and `Pillow`.
 > **Status:** checked on a sample of real files from the US `NICO.DAT` (Wander, Agro, Mono,
 > Dormin, five colossi, the sky, map chunks of e5, a1 and the first colossus's arena): every model
 > and texture in it decodes, the triangle strips add up exactly to the counts the files declare,
-> and the textures come out unscrambled. Not yet run over the whole archive in one go.
+> and the textures come out unscrambled; the skeletons sit where their skin weights say they
+> should. The animation decoder follows dormin but is not yet checked on the game's own `.anb`
+> files. Not yet run over the whole archive in one go.
 
 ## What it rips
 
@@ -54,9 +56,24 @@ flags as never drawn are left out (`--keep-hidden` keeps them).
 - **Multi-texture surfaces** (a colossus's skin with its cracks, the lake's caustics) are exported
   with their base texture.
 
-### Not (yet) included
+### Rigging and animations
 
-Skeletons and animations (`.skb` / `.anb`): the models come out in their rest pose, unrigged.
+Characters and colossi come out rigged: the `.gltf` and `.dae` hold the skeleton (from the `.skb`
+whose name starts the model's, e.g. `player_A.skb` for `player_A_LV16`) and the skin weights,
+and the `.gltf` also holds every animation of that skeleton (`anim/player_A_*.anb`: about 690
+clips for Wander, 170 for Agro), named after the clips, at 30 frames per second. The `.obj` is
+the rest pose. Models sharing a skeleton (Wander's outfits and damage levels...) each get the
+whole set of clips.
+
+| option | |
+|---|---|
+| `--no-rig` | plain meshes in their rest pose |
+| `--anims none` | rigged, but without the animations |
+| `--fps N` | animation frame rate (default 30) |
+
+Not included: the skeletons' helper points (`OptBone_*`: IK targets, weapon and camera anchors),
+whose attachment is not worked out, and animations of objects and cameras (`objanim_*`,
+`camera_*`).
 
 ## Install
 
@@ -96,12 +113,14 @@ output folder.
 | `xff.py` | the XFF relocatable-object wrapper every data file comes in |
 | `nto.py` | `NTO2` textures: 4/8-bit paletted (CSM1 palette order) and 32-bit, swizzled or not, PS2 alpha |
 | `nmo.py` | `NMO` models: texture list, surfaces, draw packets, and their VIF vertex streams (positions, normals, UVs, colours, skin weights) |
+| `skb.py` | `SKB` skeletons: bone hierarchy and rest pose |
+| `anb.py` | `ANB` animations: per-bone rotation tracks in their five packings |
 | `export.py` | glTF, COLLADA and OBJ writers (from CvSotNrip) |
 | `tools/make_synthetic.py` | builds a fake `NICO.DAT` for testing |
 
 ## Credits
 
-- [dormin](https://github.com/Lenbok/dormin) by malc, Mikael Kalms et al.: the first `.nmo`, `.nto`, `.skb` and `.anb` decoders.
+- [dormin](https://github.com/Lenbok/dormin) by malc, Mikael Kalms et al.: the first `.nmo`, `.nto`, `.skb` and `.anb` decoders, and how the skin, skeleton and animations fit together.
 - [SOTC-Translate-PS2-PS3](https://github.com/cobra838/SOTC-Translate-PS2-PS3): the layout of `NICO.DAT`'s bundles and the NTO header fields.
 - [sotc-decomp](https://github.com/TheRealestNwah/sotc-decomp): `NICO.DAT`'s header and the `xff2` format.
 - [celosia](https://github.com/HenryKun55/celosia): notes on the model header, surfaces and draw packets.
