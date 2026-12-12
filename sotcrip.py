@@ -210,6 +210,9 @@ def build_ripped(name, models, lib, opts, comment=""):
             pos, nrm, tris = to_export_space(mesh["pos"], mesh["nrm"], mesh["tris"], not opts.no_mirror)
             col = mesh["col"].astype(np.float64) / 128.0
             col = np.clip(col, 0.0, 1.0)
+            # the vertex alpha is not opacity (map terrain has plenty of 0s on solid ground):
+            # leave it out, so viewers do not punch holes in blended and cutout materials
+            col[:, 3] = 1.0
             if np.allclose(col, 1.0, atol=0.02) or opts.no_vertex_colors:
                 col = None
             prims_by_obj[model.name if len(models) > 1 else name].append(
