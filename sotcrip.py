@@ -211,9 +211,11 @@ def build_ripped(name, models, lib, opts, comment=""):
             if 0 <= tidx < len(texs):
                 tex = texs[tidx]
             mname = (surf.name if surf is not None and surf.name else f"surface{mesh['surface']:02d}")
-            mkey = (id(model), mesh["surface"])
+            tname = model.textures[tidx][0] if 0 <= tidx < len(model.textures) else ""
+            # one material per surface name and texture, so the chunks of a combined map cell
+            # share their materials instead of repeating them
+            mkey = (mname, base_key(tname), surf.blend if surf is not None else None, tex is None)
             if mkey not in materials:
-                tname = model.textures[tidx][0] if 0 <= tidx < len(model.textures) else ""
                 blend = surf.blend if surf is not None else None
                 kind = tex.alpha_kind if tex is not None else "opaque"
                 if not blend and kind == "blend":
