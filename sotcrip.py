@@ -204,6 +204,9 @@ def build_ripped(name, models, lib, opts, comment=""):
                     name=mname, texture=tex, blend=blend, cutout=cutout,
                     png=export.safe_name(base_key(tname) or mname) + ".png",
                     two_sided=opts.double_sided or bool(blend) or cutout)
+            if not mesh.get("oriented", True):
+                # facing guessed (no normals); the game draws it from both sides anyway
+                materials[mkey]["two_sided"] = True
             pos, nrm, tris = to_export_space(mesh["pos"], mesh["nrm"], mesh["tris"], not opts.no_mirror)
             col = mesh["col"].astype(np.float64) / 128.0
             col = np.clip(col, 0.0, 1.0)

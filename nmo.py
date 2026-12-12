@@ -277,6 +277,104 @@ def orient_by_normals(tris, pos, nrm):
     return out
 
 
+def orient_meshes(meshes, inward=False):
+    """Make the winding of triangles without vertex normals consistent, and pick their facing.
+
+    The game draws everything double-sided, and every strip starts with an arbitrary winding, so
+    the triangles of normal-less geometry (most map terrain, the sky) face up or down at random.
+    Triangles that have vertex normals are already oriented by them; from there, and across shared
+    edges (vertices welded by position), each neighbour gets the winding that agrees with it. A
+    group of connected triangles that touches no normals is turned to face outwards when it is
+    closed, and upwards (+Y) when it is an open sheet such as terrain; `inward` reverses that, for
+    sky domes seen from inside. Sets mesh["oriented"] to True where vertex normals decided."""
+    todo = [mh for mh in meshes if len(mh["tris"])]
+    for mh in todo:
+        mh["oriented"] = mh["nrm"] is not None
+    if all(mh["oriented"] for mh in todo):
+        return
+    offs = np.cumsum([0] + [len(mh["pos"]) for mh in todo])
+    P = np.vstack([mh["pos"] for mh in todo])
+    T = np.vstack([mh["tris"] + o for mh, o in zip(todo, offs)])
+    fixed = np.concatenate([np.full(len(mh["tris"]), mh["oriented"]) for mh in todo])
+    scale = max(1e-6, float(np.ptp(P, axis=0).max()))
+    _, W = np.unique(np.round(P / (scale * 1e-5)).astype(np.int64), axis=0, return_inverse=True)
+    W = W.reshape(-1)[T]
+    nt = len(T)
+    # directed edges -> neighbours through each undirected edge
+    u = W[:, [0, 1, 2]].reshape(-1)
+    v = W[:, [1, 2, 0]].reshape(-1)
+    tri = np.repeat(np.arange(nt), 3)
+    fwd = u < v
+    key = np.where(fwd, u, v) * (int(W.max()) + 1) + np.where(fwd, v, u)
+    order = np.argsort(key, kind="stable")
+    key, tri, fwd = key[order], tri[order], fwd[order]
+    starts = np.flatnonzero(np.r_[True, key[1:] != key[:-1]])
+    ends = np.r_[starts[1:], len(key)]
+    adj = [[] for _ in range(nt)]
+    for s, e in zip(starts, ends):
+        if e - s < 2:
+            continue
+        a, fa = int(tri[s]), bool(fwd[s])
+        for j in range(s + 1, e):
+            b, fb = int(tri[j]), bool(fwd[j])
+            if a != b:
+                adj[a].append((b, fa == fb))
+                adj[b].append((a, fa == fb))
+    flip = np.full(nt, -1, np.int8)
+    flip[fixed] = 0
+
+    def spread(seeds):
+        comp = list(seeds)
+        stack = list(seeds)
+        while stack:
+            a = stack.pop()
+            for b, same in adj[a]:
+                if flip[b] < 0:
+                    flip[b] = flip[a] ^ same
+                    stack.append(b)
+                    comp.append(b)
+        return comp
+
+    spread(np.flatnonzero(fixed).tolist())
+    boundary = np.zeros(nt, bool)
+    single = ends - starts == 1
+    boundary[tri[starts[single]]] = True
+    for t0 in range(nt):
+        if flip[t0] >= 0:
+            continue
+        flip[t0] = 0
+        comp = np.array(spread([t0]))
+        t = T[comp].copy()
+        f = flip[comp] == 1
+        t[f, 1], t[f, 2] = T[comp][f, 2], T[comp][f, 1]
+        pa, pb, pc = P[t[:, 0]], P[t[:, 1]], P[t[:, 2]]
+        n = np.cross(pb - pa, pc - pa)
+        area = np.linalg.norm(n, axis=1).sum()
+        if area <= 0:
+            continue
+        closed = boundary[comp].mean() < 0.05
+        if closed:
+            c = (pa + pb + pc) / 3
+            score = np.einsum("ij,ij->", c - c.mean(axis=0), n)
+        else:
+            score = n[:, 1].sum()
+            if abs(score) < 0.2 * area:       # a wall rather than a floor: face out
+                c = (pa + pb + pc) / 3
+                score = np.einsum("ij,ij->", c - P.mean(axis=0), n)
+        if (score < 0) != inward:
+            flip[comp] ^= 1
+    i0 = 0
+    for mh in todo:
+        cnt = len(mh["tris"])
+        i0 += cnt
+        if mh["oriented"]:
+            continue
+        f = flip[i0 - cnt:i0] == 1
+        t = mh["tris"].copy()
+        t[f, 1], t[f, 2] = mh["tris"][f, 2], mh["tris"][f, 1]
+        mh["tris"] = t
+
+
 # model ----------------------------------------------------------------------------------------
 
 def parse_nmo(data, name=""):
@@ -361,6 +459,9 @@ def parse_nmo(data, name=""):
         m.meshes.append(dict(surface=surf, lod=lod, part=part, pos=pos,
                              nrm=nrm if has_nrm else None, uv=np.vstack(U),
                              col=np.vstack(C), skin=skin, tris=tris, packet=i))
+    inward = name.lower().startswith("sky")
+    for lod in {mh["lod"] for mh in m.meshes}:
+        orient_meshes([mh for mh in m.meshes if mh["lod"] == lod], inward)
     if npk and not m.meshes:
         raise NmoError("no geometry could be read: " + "; ".join(m.warnings[:3]))
     return m
