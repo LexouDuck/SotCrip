@@ -15,11 +15,10 @@ texture counts) and an `errors.txt` for anything that could not be read.
 
 No GUI and no Blender needed: plain Python 3.9+ with `numpy` and `Pillow`.
 
-> **Status: first version, written without the game data at hand.** The archive reader, texture
-> decoder and model decoder follow the formats as documented by earlier projects (see *Credits*),
-> and the whole pipeline is tested on a synthetic archive (`tools/make_synthetic.py`), but not yet
-> on the real `NICO.DAT`. Run `python sotcrip.py sample NICO.DAT` and send the zip it makes to get
-> it checked and tuned on real files.
+> **Status:** checked on a sample of real files from the US `NICO.DAT` (Wander, Agro, Mono,
+> Dormin, five colossi, the sky, map chunks of e5, a1 and the first colossus's arena): every model
+> and texture in it decodes, the triangle strips add up exactly to the counts the files declare,
+> and the textures come out unscrambled. Not yet run over the whole archive in one go.
 
 ## What it rips
 
@@ -30,14 +29,30 @@ distinct models on the US disc):
 |---|---|
 | `Colossi/NN_Name` | the 16 colossi and their parts, weapons, dead bodies, statues (`knight_A`, `minotaur_A`...) |
 | `Characters/<kind>` | Wander (`player_*`), Agro (`horse_*`), Mono (`girl_*`), Dormin, Lord Emon and his men... |
-| `Map/<area>` | the world's terrain chunks (`e5_e5_m01_m01_lyr0`: map cell e5, chunk (-1, -1), layer 0) and the colossus arenas (`arena_*`, `temple_*`, `canyon_*`...) |
+| `Map/<cell>` | the world's terrain, in chunks: `e5_e5_m01_m01_lyr0` is map cell e5, chunk (-1, -1), layer 0. A cell is a square of the 10 x 10 world grid (a0...j9) or a named place (`arena`, `kirins_hill`, `leos_cave`, `sanctuary`...): 100 cells, up to 72 chunks each (6 x 6 chunks, 2 layers) |
 | `Items`, `Sky`, `Cutscenes`, `Objects` | fruit, lizard tails, the sky domes, cutscene sets, props, doors, bridges, trees... |
 
 Only the most detailed level of detail is exported (`--lod N` for another), and surfaces the game
 flags as never drawn are left out (`--keep-hidden` keeps them).
 
 `--combine-maps` also writes one model per map cell holding all its terrain chunks
-(`Map/_combined/map_e5`), if the chunks turn out to be stored in world coordinates.
+(`Map/_combined/map_e5`); the chunks are stored in world coordinates, so they line up.
+
+### Things to know about the output
+
+- **Facing.** The game draws everything double-sided, and the triangle strips it stores start with
+  an arbitrary winding. Characters, colossi and props have vertex normals, which set the facing
+  of every triangle. Map terrain and the sky have none: their triangles are made consistent with
+  their neighbours and turned to face up (terrain) or inwards (sky), and their materials are
+  exported double-sided.
+- **Transparency** comes from the texture's alpha: opaque, cutout (alpha mask: foliage, hair...)
+  or blended (clouds, fur shells, cracks); additive surfaces (caustics, glows) are blended at half
+  strength, as glTF has no additive mode.
+- **Vertex colours** hold the terrain's baked lighting (PS2 scale: 0x80 = 1.0, clamped to 1).
+  Terrain looks rather dark with them (median around 0.3); how the game brightens it is not
+  worked out yet. `--no-vertex-colors` leaves them out.
+- **Multi-texture surfaces** (a colossus's skin with its cracks, the lake's caustics) are exported
+  with their base texture.
 
 ### Not (yet) included
 
