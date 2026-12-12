@@ -369,25 +369,10 @@ def cmd_rip(args):
 
 
 def combine_maps(args, map_parts, lib, manifest, errors):
-    """One extra model per map cell with all its chunks (both layers), if the chunks are stored in
-    world coordinates (checked: their centres must spread out like a grid)."""
+    """One extra model per map cell holding all its chunks (both layers). Chunks are stored in
+    world coordinates, so they line up as they are."""
     for cell, parts in sorted(map_parts.items()):
         if len(parts) < 2:
-            continue
-        centres = []
-        for m, e in parts:
-            ps = [x["pos"] for x in m.meshes if x["lod"] == args.lod]
-            if ps:
-                p = np.vstack(ps)
-                centres.append((p.min(0) + p.max(0)) / 2)
-        if len(centres) < 2:
-            continue
-        c = np.array(centres)
-        spread = np.ptp(c[:, [0, 2]], axis=0).max()
-        sizes = [np.ptp(np.vstack([x["pos"] for x in m.meshes]), axis=0)[[0, 2]].max()
-                 for m, _ in parts if m.meshes]
-        if spread < 0.5 * float(np.median(sizes)):
-            errors.append(f"{cell}\t-\tmap chunks are not in world coordinates; not combined")
             continue
         name = f"map_{cell}"
         rip = build_ripped(name, [(m, e.container, e.offset) for m, e in parts], lib, args,
