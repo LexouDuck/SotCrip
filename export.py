@@ -227,6 +227,7 @@ def _gltf_doc(model, embed_textures=False):
     animations = []
     for anim in model.animations if arm is not None else ():
         times = buf.accessor(np.asarray(anim.times, np.float32), 5126, "SCALAR", None, True)
+        start = None
         samplers, channels = [], []
         for i in range(len(arm.names)):
             q = np.asarray(anim.rotations[:, i], np.float64)
@@ -234,7 +235,15 @@ def _gltf_doc(model, embed_textures=False):
             for k in range(1, len(q)):                  # shortest path between keys
                 if np.dot(q[k], q[k - 1]) < 0:
                     q[k] = -q[k]
-            samplers.append(dict(input=times, interpolation="LINEAR",
+            if len(q) > 1 and np.abs(q - q[0]).max() < 1e-6:
+                q = q[:1]                               # still bone: one key is enough
+            if len(q) == 1 and len(anim.times) > 1:
+                if start is None:
+                    start = buf.accessor(np.asarray(anim.times[:1], np.float32), 5126, "SCALAR", None, True)
+                inp = start
+            else:
+                inp = times
+            samplers.append(dict(input=inp, interpolation="LINEAR",
                                  output=buf.accessor(q.astype(np.float32), 5126, "VEC4")))
             channels.append(dict(sampler=len(samplers) - 1, target=dict(node=joint_node[i], path="rotation")))
             if anim.translations is not None:
