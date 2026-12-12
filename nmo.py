@@ -83,17 +83,18 @@ class Surface:
 
     @property
     def blend(self):
-        """None (opaque), "alpha" (Cs*As + Cd*(1-As)), "add" or "sub"."""
+        """None (normal), "add" or "sub": how the surface is blended onto what is behind it.
+
+        Every surface has alpha blending on, with the GS's usual (Cs - Cd) * As + Cd (ALPHA = 0x44),
+        so whether it actually shows through depends on its texture's alpha (see
+        nto.Texture.alpha_kind). Only the additive / subtractive setups are special."""
         alpha = self.gs.get(0x42, self.gs.get(0x43))
         if alpha is None:
             return None
         a, b, c, d = alpha & 3, (alpha >> 2) & 3, (alpha >> 4) & 3, (alpha >> 6) & 3
-        test = self.gs.get(0x47, self.gs.get(0x48))
-        if (a, b, c, d) == (0, 1, 0, 1):
-            return "alpha"
         if (a, b, d) == (0, 2, 1):
             return "add"
-        if (a, b, d) == (2, 0, 1) or (a, b, d) == (1, 0, 1):
+        if (a, b, d) in ((2, 0, 1), (1, 0, 1)):
             return "sub"
         return None
 

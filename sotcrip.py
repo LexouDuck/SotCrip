@@ -196,7 +196,10 @@ def build_ripped(name, models, lib, opts, comment=""):
             if mkey not in materials:
                 tname = model.textures[tidx][0] if 0 <= tidx < len(model.textures) else ""
                 blend = surf.blend if surf is not None else None
-                cutout = bool(tex is not None and tex.has_alpha and not blend)
+                kind = tex.alpha_kind if tex is not None else "opaque"
+                if not blend and kind == "blend":
+                    blend = "alpha"
+                cutout = not blend and kind == "cutout"
                 materials[mkey] = dict(
                     name=mname, texture=tex, blend=blend, cutout=cutout,
                     png=export.safe_name(base_key(tname) or mname) + ".png",

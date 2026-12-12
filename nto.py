@@ -95,6 +95,17 @@ class Texture:
         return bool((self.rgba[..., 3] < 250).any())
 
     @property
+    def alpha_kind(self):
+        """"opaque"; "cutout" for foliage, hair and the like (large fully transparent areas, best
+        drawn with an alpha cutoff); or "blend" (smoke, clouds, fur shells, decals)."""
+        a = self.rgba[..., 3]
+        if int(a.min()) >= 250:
+            return "opaque"
+        if (a < 8).mean() > 0.2:
+            return "cutout"
+        return "blend"
+
+    @property
     def sampling(self):
         """(mag_filter, min_filter, alpha_test, alpha_ref) words from the header."""
         h = self.header
