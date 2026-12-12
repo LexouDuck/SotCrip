@@ -538,7 +538,8 @@ SAMPLE_MODELS = ["knight_A", "minotaur_A", "bird_A", "boss_A", "girl_A", "player
 
 def cmd_sample(args):
     """A small zip for debugging: the archive header, a listing of every file (with its first
-    bytes), a few models of each kind and the textures/skeletons next to them."""
+    bytes), a few models of each kind and the textures, skeletons and animations that go with
+    them."""
     try:
         nd = open_index(args.nicodat, args.cache)
     except Exception as ex:
@@ -593,8 +594,13 @@ def cmd_sample(args):
                         add(o)
             stem = base_key(e.name).split("_")[0]
             for o in nd.entries:
-                if o.kind in ("skb",) and base_key(o.name).startswith(stem):
+                if o.kind in ("skb", "weightinfo") and base_key(o.name).startswith(stem):
                     add(o)
+            # a few animations of each kind of size, short and long
+            anbs = sorted((o for o in nd.entries if o.kind == "anb" and base_key(o.name).startswith(stem + "_")),
+                          key=lambda o: o.size)
+            for o in anbs[::max(1, len(anbs) // 8)][:8]:
+                add(o)
     # a little of every kind of container, raw, to check the archive parsing
     seen_groups = set()
     for r in nd.header.records:
