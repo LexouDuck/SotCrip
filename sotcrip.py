@@ -30,6 +30,7 @@ import nicodat
 from nicodat import Entry, NicoDat
 from nmo import NmoError, parse_nmo
 from nto import NtoError, decode_nto_file
+from skb import SkbError, parse_skb
 
 VERSION = "0.1"
 
@@ -183,6 +184,54 @@ class Library:
         return self.cache[key]
 
 
+class Skeletons:
+    """Finds the skeleton (.skb) of a model: the longest skeleton name that starts the model's
+    name (player_A_LV16 -> player_A, player_A_head_LV16 -> player_A_head), with enough bones for
+    its skin weights, from the model's own container if it is there."""
+
+    def __init__(self, nd):
+        self.nd = nd
+        self.by_key = defaultdict(list)
+        for e in nd.entries:
+            if e.kind == "skb":
+                self.by_key[base_key(e.name)].append(e)
+        self.keys = sorted(self.by_key, key=len, reverse=True)
+        self.cache = {}
+        self.failed = Counter()
+
+    def _load(self, e):
+        key = (e.offset, e.size)
+        if key not in self.cache:
+            try:
+                self.cache[key] = parse_skb(self.nd.read(e), base_key(e.name))
+            except (SkbError, ValueError, IndexError) as ex:
+                self.failed[f"{e.name}: {ex}"] += 1
+                self.cache[key] = None
+        return self.cache[key]
+
+    def find(self, model_name, container, max_bone):
+        low = model_name.lower()
+        for k in self.keys:
+            if low != k and not low.startswith(k + "_"):
+                continue
+            es = sorted(self.by_key[k], key=lambda e: e.container != container)
+            skel = self._load(es[0])
+            if skel is not None and len(skel.bones) > max_bone:
+                return skel
+        return None
+
+
+def max_skin_bone(model, lod):
+    top = -1
+    for mesh in model.meshes:
+        if mesh["lod"] == lod and mesh["skin"] is not None:
+            vals, counts = mesh["skin"]
+            used = np.arange(3)[None, :] < np.clip(counts, 1, 3)[:, None]
+            if used.any():
+                top = max(top, int(np.floor(vals[used]).max()))
+    return top
+
+
 def to_export_space(pos, nrm, tris, mirror=True):
     """SotC's data is left-handed (dormin mirrors X to draw it); mirror X so the model is not
     flipped in Blender & co, and reverse the winding to keep faces facing out."""
@@ -194,8 +243,45 @@ def to_export_space(pos, nrm, tris, mirror=True):
     return pos, nrm, tris[:, [0, 2, 1]]
 
 
-def build_ripped(name, models, lib, opts, comment=""):
-    """models: [(nmo Model, container, offset)] combined into one Ripped."""
+MIRROR_Q = np.array([1.0, -1.0, -1.0, 1.0])
+
+
+def mirror_rotations(q, mirror=True):
+    """Quaternions (x, y, z, w) seen in the X-mirrored export space."""
+    return q * MIRROR_Q if mirror else q
+
+
+def armature_of(skel, mirror=True):
+    s = np.array([-1.0, 1.0, 1.0]) if mirror else np.ones(3)
+    return export.Armature([b.name for b in skel.bones], [b.parent for b in skel.bones],
+                           np.array([b.pos for b in skel.bones]) * s,
+                           mirror_rotations(np.array([b.rot for b in skel.bones]), mirror))
+
+
+def skin_weights(skin, n):
+    """(joints (n,4), weights (n,4)) from the VU skinning data: up to 3 floats "bone index + weight"
+    and the number of bones used."""
+    if skin is None:
+        j = np.zeros((n, 4), np.int64)
+        w = np.zeros((n, 4))
+        w[:, 0] = 1.0
+        return j, w
+    vals, counts = skin
+    counts = np.clip(counts, 1, 3)
+    idx = np.floor(vals).astype(np.int64)
+    w = vals - idx
+    used = np.arange(3)[None, :] < counts[:, None]
+    w = np.where(used, w, 0.0)
+    idx = np.where(used, idx, 0)
+    w[counts == 1, 0] = 1.0
+    total = w.sum(axis=1, keepdims=True)
+    w = np.where(total > 1e-6, w / np.where(total > 1e-6, total, 1.0), [1.0, 0.0, 0.0])
+    return np.pad(idx, ((0, 0), (0, 1))), np.pad(w, ((0, 0), (0, 1)))
+
+
+def build_ripped(name, models, lib, opts, comment="", skeleton=None, animations=()):
+    """models: [(nmo Model, container, offset)] combined into one Ripped. With a skeleton, the
+    model is rigged (and the animations, export.Animation, are added)."""
     materials, prims_by_obj = {}, defaultdict(list)
     for model, container, offset in models:
         texs = [lib.texture(t[0], container) if t[0] else None for t in model.textures]
@@ -235,8 +321,10 @@ def build_ripped(name, models, lib, opts, comment=""):
             col[:, 3] = 1.0
             if np.allclose(col, 1.0, atol=0.02) or opts.no_vertex_colors:
                 col = None
-            prims_by_obj[model.name if len(models) > 1 else name].append(
-                dict(material=mkey, pos=pos, nrm=nrm, uv=mesh["uv"], col=col, tris=tris))
+            prim = dict(material=mkey, pos=pos, nrm=nrm, uv=mesh["uv"], col=col, tris=tris)
+            if skeleton is not None:
+                prim["joints"], prim["weights"] = skin_weights(mesh["skin"], len(pos))
+            prims_by_obj[model.name if len(models) > 1 else name].append(prim)
     # unique material names
     seen = Counter()
     for k in sorted(materials, key=lambda k: (materials[k]["name"], str(k))):
@@ -265,10 +353,14 @@ def build_ripped(name, models, lib, opts, comment=""):
                 col=np.vstack([p["col"] if p["col"] is not None else np.ones((len(p["pos"]), 4))
                                for p in ps]) if col_any else None,
                 tris=np.vstack([p["tris"] + o for p, o in zip(ps, off)])))
+            if skeleton is not None:
+                out[-1]["joints"] = np.vstack([p["joints"] for p in ps])
+                out[-1]["weights"] = np.vstack([p["weights"] for p in ps])
         objects.append((oname, out))
     used = {p["material"] for _, ps in objects for p in ps}
     materials = {k: v for k, v in materials.items() if k in used}
-    return export.Ripped(name, materials, objects, comment)
+    armature = armature_of(skeleton, not opts.no_mirror) if skeleton is not None else None
+    return export.Ripped(name, materials, objects, comment, armature, animations)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -312,6 +404,7 @@ def cmd_list(args):
 def cmd_rip(args):
     nd = open_index(args.nicodat, args.cache or args.output)
     lib = Library(nd)
+    skels = Skeletons(nd)
     only = [s.strip() for s in args.only.split(",")] if args.only else None
     print("  finding the distinct models...")
     models = unique_models(nd, only)
@@ -333,8 +426,12 @@ def cmd_rip(args):
         if cell and args.combine_maps:
             map_parts[cell[0]].append((m, e))
         try:
+            skel = None
+            top = max_skin_bone(m, args.lod)
+            if top >= 0 and not args.no_rig:
+                skel = skels.find(name, e.container, top)
             rip = build_ripped(sname, [(m, e.container, e.offset)], lib, args,
-                               comment=f"NICO.DAT {e.container} {e.name}")
+                               comment=f"NICO.DAT {e.container} {e.name}", skeleton=skel)
             v, t = rip.counts()
             if t == 0:
                 errors.append(f"{name}\t{e.container}\tno triangles at LOD {args.lod}")
@@ -344,7 +441,7 @@ def cmd_rip(args):
             missing = sum(1 for k in rip.materials.values() if k["texture"] is None)
             manifest.append([os.path.relpath(folder, args.output), name, e.container, str(len(entries)),
                              str(v), str(t), str(len(rip.textures())), str(missing),
-                             f"{m.lod_count}", "; ".join(m.warnings[:3])])
+                             f"{m.lod_count}", skel.name if skel else "", "; ".join(m.warnings[:3])])
         except Exception as ex:      # keep going: one bad model must not stop the batch
             errors.append(f"{name}\t{e.container}\t{type(ex).__name__}: {ex}")
             if args.debug:
@@ -355,7 +452,7 @@ def cmd_rip(args):
     if args.combine_maps:
         combine_maps(args, map_parts, lib, manifest, errors)
     with open(os.path.join(args.output, "manifest.tsv"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("folder\tname\tcontainer\tcopies\tvertices\ttriangles\ttextures\tuntextured_materials\tlod_count\tnotes\n")
+        f.write("folder\tname\tcontainer\tcopies\tvertices\ttriangles\ttextures\tuntextured_materials\tlod_count\tskeleton\tnotes\n")
         for row in manifest:
             f.write("\t".join(row) + "\n")
     with open(os.path.join(args.output, "errors.txt"), "w", encoding="utf-8", newline="\n") as f:
@@ -363,6 +460,8 @@ def cmd_rip(args):
             f.write(line + "\n")
         for k, n in lib.failed.most_common():
             f.write(f"texture\t{k}\t{n}x\n")
+        for k, n in skels.failed.most_common():
+            f.write(f"skeleton\t{k}\t{n}x\n")
         for line in nd.errors:
             f.write(f"container\t{line}\n")
     print(f"  wrote {len(manifest)} models to {args.output} "
@@ -382,7 +481,7 @@ def combine_maps(args, map_parts, lib, manifest, errors):
         export.write_all(folder, rip, args.embed_textures)
         v, t = rip.counts()
         manifest.append([os.path.relpath(folder, args.output), name, "-", str(len(parts)), str(v), str(t),
-                         str(len(rip.textures())), "", "", "combined map cell"])
+                         str(len(rip.textures())), "", "", "", "combined map cell"])
 
 
 SAMPLE_MODELS = ["knight_A", "minotaur_A", "bird_A", "boss_A", "girl_A", "player_A_dummy", "player_A*",
@@ -482,6 +581,7 @@ def main(argv=None):
     p.add_argument("--keep-hidden", action="store_true", help="keep surfaces the game never draws")
     p.add_argument("--no-mirror", action="store_true", help="keep the game's left-handed coordinates")
     p.add_argument("--no-vertex-colors", action="store_true")
+    p.add_argument("--no-rig", action="store_true", help="no skeletons: plain meshes in their rest pose")
     p.add_argument("--embed-textures", action="store_true", help="put the textures inside the .bin too")
     p.add_argument("--debug", action="store_true")
     p.set_defaults(func=cmd_rip)
