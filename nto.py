@@ -96,14 +96,23 @@ class Texture:
 
     @property
     def alpha_kind(self):
-        """"opaque"; "cutout" for foliage, hair and the like (large fully transparent areas, best
-        drawn with an alpha cutoff); or "blend" (smoke, clouds, fur shells, decals)."""
+        """"opaque" (a stray 1% of see-through pixels aside); "blend" for textures that are mostly
+        semi-transparent (fur shells, glows, eyes, smoke, clouds); otherwise "cutout": solid with
+        clean-edged holes or fringes (foliage, hair, a fawn's ears), best drawn with an alpha
+        cutoff, as blended surfaces are not depth-sorted by most viewers."""
         a = self.rgba[..., 3]
-        if int(a.min()) >= 250:
+        clear = float((a < 8).mean())
+        mid = float(((a >= 8) & (a < 250)).mean())
+        solid = 1.0 - clear - mid
+        if clear + mid < 0.01:
             return "opaque"
-        if (a < 8).mean() > 0.2:
+        if solid < 0.03:                    # nothing fully solid: glows, fur shells, icons
+            return "blend"
+        if clear > 0.15:                    # solid with see-through areas: leaves, branches
             return "cutout"
-        return "blend"
+        if mid > 0.5 * (mid + solid):
+            return "blend"
+        return "cutout"
 
     @property
     def sampling(self):

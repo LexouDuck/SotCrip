@@ -184,6 +184,8 @@ def rebuild_material(bpy, mat, folder, users):
 
 
 def _render_method(mat, method):
+    if hasattr(mat, "use_transparency_overlap"):
+        mat.use_transparency_overlap = False          # no unsorted back layers showing through
     if hasattr(mat, "surface_render_method"):        # Blender 4.2+
         mat.surface_render_method = method
     elif hasattr(mat, "blend_method"):
