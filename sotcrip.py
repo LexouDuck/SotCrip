@@ -475,6 +475,11 @@ def build_ripped(name, models, lib, opts, comment="", skeleton=None, animations=
                 if parent < 0:
                     pos[i, 1] += lift
             armature = export.Armature(armature.names, armature.parents, pos, armature.local_rot)
+        # a one-frame clip of the rest pose, first in alphabetical order, to get back to it
+        # (it keys every bone, so it also resets whatever another clip left behind)
+        roots = {i: armature.local_pos[i][None] for i, p in enumerate(armature.parents) if p < 0}
+        animations = [export.Animation("_default", np.zeros(1), armature.local_rot[None], roots)] + \
+            list(animations)
     return export.Ripped(name, materials, objects, comment, armature, animations)
 
 
