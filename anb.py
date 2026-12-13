@@ -116,7 +116,7 @@ def parse_anb(data, name=""):
         sec, entry = Xff(data).payload()
     except XffError as e:
         raise AnbError(str(e))
-    if entry + 24 > len(sec) or struct.unpack_from("<I", sec, entry)[0] != 12:
+    if entry + 24 > len(sec) or struct.unpack_from("<I", sec, entry)[0] not in (9, 10, 11, 12):
         raise AnbError("no ANB signature")
     frames = struct.unpack_from("<I", sec, entry + 4)[0] & 0xFFFF
     kinds_off = struct.unpack_from("<I", sec, entry + 8)[0]
