@@ -365,6 +365,35 @@ def skin_weights(skin, n, bones=None):
     return np.pad(idx, ((0, 0), (0, 1))), np.pad(w, ((0, 0), (0, 1)))
 
 
+def place_clips(animations, armature, objects, mode):
+    """Where each clip puts the model. The root tracks are in the game's coordinates, and many
+    clips (cutscenes above all) place the model where the scene happens, tens of units away.
+      "world"  as in the game
+      "clip"   each clip starts at the model's own spot: its first frame's horizontal offset is
+               removed, and its height too when that is off by more than the model's height
+               (the movement within the clip is kept)
+      "none"   the root stays put: everything plays in place"""
+    if mode == "world":
+        return list(animations)
+    roots = [i for i, p in enumerate(armature.parents) if p < 0]
+    ys = [p["pos"][:, 1] for _, ps in objects for p in ps if len(p["pos"])]
+    height = float(np.ptp(np.concatenate(ys))) if ys else 0.0
+    out = []
+    for a in animations:
+        moves = a.translations
+        if mode == "none":
+            moves = {i: armature.local_pos[i][None] for i in roots}
+        elif moves and roots[0] in moves:
+            rest = armature.local_pos[roots[0]]
+            first = np.asarray(moves[roots[0]][0])
+            off = np.array([first[0] - rest[0], 0.0, first[2] - rest[2]])
+            if abs(first[1] - rest[1]) > height:
+                off[1] = first[1] - rest[1]
+            moves = {i: np.asarray(t) - off for i, t in moves.items()}
+        out.append(export.Animation(a.name, a.times, a.rotations, moves))
+    return out
+
+
 def build_ripped(name, models, lib, opts, comment="", skeleton=None, animations=()):
     """models: [(nmo Model, container, offset)] combined into one Ripped. With a skeleton, the
     model is rigged (and the animations, export.Animation, are added)."""
@@ -475,6 +504,7 @@ def build_ripped(name, models, lib, opts, comment="", skeleton=None, animations=
                 if parent < 0:
                     pos[i, 1] += lift
             armature = export.Armature(armature.names, armature.parents, pos, armature.local_rot)
+        animations = place_clips(animations, armature, objects, getattr(opts, "root_motion", "clip"))
         # a one-frame clip of the rest pose, first in alphabetical order, to get back to it
         # (it keys every bone, so it also resets whatever another clip left behind)
         roots = {i: armature.local_pos[i][None] for i, p in enumerate(armature.parents) if p < 0}
@@ -771,6 +801,9 @@ def main(argv=None):
     p.add_argument("--anims", choices=("all", "none"), default="all",
                    help="put every animation of a rigged model's skeleton in its glTF (default), or none")
     p.add_argument("--fps", type=float, default=30.0, help="animation frame rate (default 30)")
+    p.add_argument("--root-motion", choices=("clip", "world", "none"), default="clip",
+                   help="clip: every clip starts at the model's spot (default); world: where the "
+                        "game puts it (cutscenes far away); none: everything in place")
     p.add_argument("--embed-textures", action="store_true", help="put the textures inside the .bin too")
     p.add_argument("--no-gltf", action="store_true", help="no .gltf/.bin files")
     p.add_argument("--no-dae", action="store_true", help="no .dae files")

@@ -88,9 +88,15 @@ whole set of clips.
 | `--no-rig` | plain meshes in their rest pose |
 | `--anims none` | rigged, but without the animations |
 | `--fps N` | animation frame rate (default 30) |
+| `--root-motion clip` | (default) every clip starts at the model's own spot, keeping the movement within it |
+| `--root-motion world` | clips place the model where the game does: cutscenes often put it tens of units away |
+| `--root-motion none` | the root never moves: everything plays in place |
 
 Each clip moves the skeleton's root as the game does (walking forward, galloping, climbing,
-bobbing), and rigged models are lifted so they stand on the ground in their rest pose too.
+bobbing), and rigged models are lifted so they stand on the ground in their rest pose too. The game
+places many clips in its world (Mono 94 units up in an ending cutscene, Hydrus 72 units out): by
+default each clip is moved back to start at the model's spot (see `--root-motion`). Every rigged
+model also gets a one-frame `_default` clip of its rest pose, first in alphabetical order.
 Clips named `*_add_*` are ones the game layers over others for a few bones (hit reactions,
 head turns); they are whole poses, so they play fine on their own.
 
