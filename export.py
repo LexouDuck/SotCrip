@@ -173,11 +173,12 @@ def _gltf_doc(model, embed_textures=False):
             return img_of[png]
 
         # what glTF cannot express, for sotcrip's Blender step (and anyone curious)
-        extras = dict(lit=lit, blend=m["blend"] or "", cutout=bool(m["cutout"]))
+        extras = dict(lit=lit, blend=m["blend"] or "", cutout=bool(m["cutout"]), two_sided=bool(m["two_sided"]))
         if m["texture"] is not None:
             mat["pbrMetallicRoughness"]["baseColorTexture"] = dict(index=texture_index(m["png"], m["texture"]))
         if m.get("overlay") is not None:
-            extras.update(overlay_texture=texture_index(m["overlay_png"], m["overlay"]), overlay_texcoord=1)
+            extras.update(overlay_texture=texture_index(m["overlay_png"], m["overlay"]), overlay_texcoord=1,
+                          overlay_image=m["overlay_png"])
         mat["extras"] = dict(sotcrip=extras)
         if m["texture"] is None:
             mat["pbrMetallicRoughness"]["baseColorFactor"] = [0.8, 0.8, 0.8, 1.0]
