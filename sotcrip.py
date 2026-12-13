@@ -348,7 +348,12 @@ def build_ripped(name, models, lib, opts, comment="", skeleton=None, animations=
             tname = model.textures[tidx][0] if 0 <= tidx < len(model.textures) else ""
             # one material per surface name and texture, so the chunks of a combined map cell
             # share their materials instead of repeating them
-            mkey = (mname, base_key(tname), surf.blend if surf is not None else None, tex is None)
+            t2idx = surf.tex2 if surf is not None and surf.texmode == 2 and mesh.get("uv2") is not None else -1
+            t2name = model.textures[t2idx][0] if 0 <= t2idx < len(model.textures) else ""
+            tex2 = texs[t2idx] if t2name else None
+            lit = mesh["nrm"] is not None
+            mkey = (mname, base_key(tname), surf.blend if surf is not None else None, tex is None,
+                    base_key(t2name) if tex2 is not None else "", lit)
             if mkey not in materials:
                 blend = surf.blend if surf is not None else None
                 kind = tex.alpha_kind if tex is not None else "opaque"
@@ -358,7 +363,12 @@ def build_ripped(name, models, lib, opts, comment="", skeleton=None, animations=
                 materials[mkey] = dict(
                     name=mname, texture=tex, blend=blend, cutout=cutout,
                     png=export.safe_name(base_key(tname) or mname) + ".png",
-                    two_sided=opts.double_sided or bool(blend) or cutout)
+                    two_sided=opts.double_sided or bool(blend) or cutout,
+                    # second texture drawn over the first with uv2 (cracks, scratches, detail)
+                    overlay=tex2, overlay_png=export.safe_name(base_key(t2name)) + ".png" if tex2 is not None else None,
+                    # lit by the game's lights (has normals); terrain and sky carry their
+                    # lighting in their vertex colours instead
+                    lit=lit)
             if not mesh.get("oriented", True):
                 # facing guessed (no normals); the game draws it from both sides anyway
                 materials[mkey]["two_sided"] = True
@@ -370,7 +380,8 @@ def build_ripped(name, models, lib, opts, comment="", skeleton=None, animations=
             col[:, 3] = 1.0
             if np.allclose(col, 1.0, atol=0.02) or opts.no_vertex_colors:
                 col = None
-            prim = dict(material=mkey, pos=pos, nrm=nrm, uv=mesh["uv"], col=col, tris=tris)
+            prim = dict(material=mkey, pos=pos, nrm=nrm, uv=mesh["uv"], col=col, tris=tris,
+                        uv2=mesh.get("uv2") if tex2 is not None else None)
             if skeleton is not None:
                 prim["joints"], prim["weights"] = skin_weights(mesh["skin"], len(pos))
             prims_by_obj[model.name if len(models) > 1 else name].append(prim)
@@ -399,6 +410,8 @@ def build_ripped(name, models, lib, opts, comment="", skeleton=None, animations=
                 pos=np.vstack([p["pos"] for p in ps]),
                 nrm=np.vstack([p["nrm"] for p in ps]) if nrm_ok else None,
                 uv=np.vstack([p["uv"] for p in ps]),
+                uv2=np.vstack([p["uv2"] if p["uv2"] is not None else np.zeros((len(p["pos"]), 2)) for p in ps])
+                if any(p["uv2"] is not None for p in ps) else None,
                 col=np.vstack([p["col"] if p["col"] is not None else np.ones((len(p["pos"]), 4))
                                for p in ps]) if col_any else None,
                 tris=np.vstack([p["tris"] + o for p, o in zip(ps, off)])))

@@ -94,6 +94,8 @@ class Ripped:
         for m in self.materials.values():
             if m["texture"] is not None:
                 out[m["png"]] = m["texture"]
+            if m.get("overlay") is not None:
+                out[m["overlay_png"]] = m["overlay"]
         return out
 
     def counts(self):
@@ -154,20 +156,30 @@ def _gltf_doc(model, embed_textures=False):
     mat_index, materials, images, textures, img_of = {}, [], [], [], {}
     for k in _sorted_keys(model):
         m = model.materials[k]
-        mat = dict(name=m["name"], extensions={UNLIT: {}},
-                   pbrMetallicRoughness=dict(metallicFactor=0.0, roughnessFactor=1.0))
-        if m["texture"] is not None:
-            png = m["png"]
+        lit = m.get("lit", False)
+        mat = dict(name=m["name"], pbrMetallicRoughness=dict(metallicFactor=0.0, roughnessFactor=1.0))
+        if not lit:
+            mat["extensions"] = {UNLIT: {}}
+
+        def texture_index(png, tex):
             if png not in img_of:
                 if embed_textures:
                     images.append(dict(name=png[:-4], mimeType="image/png",
-                                       bufferView=buf.view(png_bytes(m["texture"].rgba))))
+                                       bufferView=buf.view(png_bytes(tex.rgba))))
                 else:
                     images.append(dict(name=png[:-4], uri=png))
                 textures.append(dict(sampler=0, source=len(images) - 1))
                 img_of[png] = len(textures) - 1
-            mat["pbrMetallicRoughness"]["baseColorTexture"] = dict(index=img_of[png])
-        else:
+            return img_of[png]
+
+        # what glTF cannot express, for sotcrip's Blender step (and anyone curious)
+        extras = dict(lit=lit, blend=m["blend"] or "", cutout=bool(m["cutout"]))
+        if m["texture"] is not None:
+            mat["pbrMetallicRoughness"]["baseColorTexture"] = dict(index=texture_index(m["png"], m["texture"]))
+        if m.get("overlay") is not None:
+            extras.update(overlay_texture=texture_index(m["overlay_png"], m["overlay"]), overlay_texcoord=1)
+        mat["extras"] = dict(sotcrip=extras)
+        if m["texture"] is None:
             mat["pbrMetallicRoughness"]["baseColorFactor"] = [0.8, 0.8, 0.8, 1.0]
         if m["blend"]:
             mat["alphaMode"] = "BLEND"
@@ -211,6 +223,8 @@ def _gltf_doc(model, embed_textures=False):
                 attrs["COLOR_0"] = buf.accessor(p["col"].astype(np.float32), 5126, "VEC4", 34962)
             if model.materials[p["material"]]["texture"] is not None:
                 attrs["TEXCOORD_0"] = buf.accessor(p["uv"].astype(np.float32), 5126, "VEC2", 34962)
+                if p.get("uv2") is not None:
+                    attrs["TEXCOORD_1"] = buf.accessor(p["uv2"].astype(np.float32), 5126, "VEC2", 34962)
             if arm is not None:
                 attrs["JOINTS_0"] = buf.accessor(p["joints"].astype(np.uint16), 5123, "VEC4", 34962)
                 attrs["WEIGHTS_0"] = buf.accessor(p["weights"].astype(np.float32), 5126, "VEC4", 34962)
@@ -265,7 +279,9 @@ def _gltf_doc(model, embed_textures=False):
     gltf = dict(asset=dict(version="2.0", generator=GENERATOR), scene=0,
                 scenes=[dict(name=model.name, nodes=scene_nodes)], nodes=nodes, meshes=meshes,
                 materials=materials, bufferViews=buf.views, accessors=buf.accessors,
-                buffers=[dict(byteLength=len(buf.data))], extensionsUsed=[UNLIT])
+                buffers=[dict(byteLength=len(buf.data))])
+    if any(UNLIT in m.get("extensions", {}) for m in materials):
+        gltf["extensionsUsed"] = [UNLIT]
     if skins:
         gltf["skins"] = skins
     if animations:
@@ -403,6 +419,11 @@ def write_dae(folder, model):
         uv = np.vstack([p["uv"] for p in prims]).copy()
         uv[:, 1] = 1.0 - uv[:, 1]
         srcs = [("pos", pos, "XYZ"), ("uv", uv, "ST")]
+        has_uv2 = all(p.get("uv2") is not None for p in prims)
+        if has_uv2:
+            uv2 = np.vstack([p["uv2"] for p in prims]).copy()
+            uv2[:, 1] = 1.0 - uv2[:, 1]
+            srcs.append(("uv2", uv2, "ST"))
         if has_n:
             srcs.append(("nrm", np.vstack([p["nrm"] for p in prims]), "XYZ"))
         if has_c:
@@ -420,6 +441,7 @@ def write_dae(folder, model):
             ins = (f'<input semantic="VERTEX" source="#{gid}_v" offset="0"/>'
                    + (f'<input semantic="NORMAL" source="#{gid}_nrm" offset="0"/>' if has_n else "")
                    + f'<input semantic="TEXCOORD" source="#{gid}_uv" offset="0" set="0"/>'
+                   + (f'<input semantic="TEXCOORD" source="#{gid}_uv2" offset="0" set="1"/>' if has_uv2 else "")
                    + (f'<input semantic="COLOR" source="#{gid}_col" offset="0" set="0"/>' if has_c else ""))
             X.append(f'<triangles material="{mid[p["material"]]}" count="{len(p["tris"])}">{ins}'
                      f'<p>{" ".join(str(int(i) + base) for i in p["tris"].reshape(-1))}</p></triangles>')
