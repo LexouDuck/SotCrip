@@ -556,7 +556,7 @@ def cmd_rip(args):
                 errors.append(f"{name}\t{e.container}\tno triangles at LOD {args.lod}")
                 continue
             folder = os.path.join(args.output, folder_for(name) if not args.flat else "", sname)
-            export.write_all(folder, rip, args.embed_textures)
+            export.write_all(folder, rip, args.embed_textures, formats(args))
             written.append(os.path.join(folder, f"{sname}.gltf"))
             missing = sum(1 for k in rip.materials.values() if k["texture"] is None)
             manifest.append([os.path.relpath(folder, args.output), name, e.container, str(len(entries)),
@@ -574,6 +574,11 @@ def cmd_rip(args):
         combine_maps(args, map_parts, lib, manifest, errors, written)
     if args.blend:
         errors += make_blends(args, written)
+        if args.no_gltf:                    # only written for Blender to read
+            for p in written:
+                for f in (p, os.path.splitext(p)[0] + ".bin"):
+                    if os.path.exists(f):
+                        os.remove(f)
     with open(os.path.join(args.output, "manifest.tsv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("folder\tname\tcontainer\tcopies\tvertices\ttriangles\ttextures\tuntextured_materials\tlod_count\tskeleton\tanimations\tnotes\n")
         for row in manifest:
@@ -591,6 +596,14 @@ def cmd_rip(args):
             f.write(f"container\t{line}\n")
     print(f"  wrote {len(manifest)} models to {args.output} "
           f"({len(errors)} skipped, {sum(lib.failed.values())} texture problems: see errors.txt)")
+
+
+def formats(args):
+    """The model formats to write (the glTF is also needed to make the .blend files)."""
+    out = [f for f in export.FORMATS if not getattr(args, f"no_{f}", False)]
+    if args.blend and "gltf" not in out:
+        out.append("gltf")
+    return tuple(out)
 
 
 def make_blends(args, gltfs):
@@ -639,7 +652,7 @@ def combine_maps(args, map_parts, lib, manifest, errors, written):
         rip = build_ripped(name, [(m, e.container, e.offset) for m, e in parts], lib, args,
                            comment=f"all {len(parts)} terrain chunks of map cell {cell}")
         folder = os.path.join(args.output, "MAP", "_COMBINED", name)
-        export.write_all(folder, rip, args.embed_textures)
+        export.write_all(folder, rip, args.embed_textures, formats(args))
         written.append(os.path.join(folder, f"{name}.gltf"))
         v, t = rip.counts()
         manifest.append([os.path.relpath(folder, args.output), name, "-", str(len(parts)), str(v), str(t),
@@ -754,6 +767,9 @@ def main(argv=None):
                    help="put every animation of a rigged model's skeleton in its glTF (default), or none")
     p.add_argument("--fps", type=float, default=30.0, help="animation frame rate (default 30)")
     p.add_argument("--embed-textures", action="store_true", help="put the textures inside the .bin too")
+    p.add_argument("--no-gltf", action="store_true", help="no .gltf/.bin files")
+    p.add_argument("--no-dae", action="store_true", help="no .dae files")
+    p.add_argument("--no-obj", action="store_true", help="no .obj/.mtl files")
     p.add_argument("--blend", action="store_true",
                    help="also write a .blend per model (needs Blender, or its bpy module)")
     p.add_argument("--blender", help="the Blender program to use for --blend (default: on the PATH)")

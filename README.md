@@ -128,6 +128,7 @@ output folder.
 | `--no-mirror` | keep the game's left-handed coordinates (by default X is mirrored so models are not flipped in Blender & co.) |
 | `--no-vertex-colors` | leave out the vertex colours (the terrain's baked lighting) |
 | `--embed-textures` | also put the textures inside the `.bin` |
+| `--no-gltf`, `--no-dae`, `--no-obj` | leave out a format (with `--blend --no-gltf`, the glTF is only written for Blender to read, then removed) |
 
 ## How it works
 

@@ -512,9 +512,15 @@ def write_dae(folder, model):
         f.write("\n".join(X) + "\n")
 
 
-def write_all(folder, model, embed_textures=False):
+FORMATS = ("gltf", "dae", "obj")
+
+
+def write_all(folder, model, embed_textures=False, formats=FORMATS):
     os.makedirs(folder, exist_ok=True)
     write_textures(folder, model)
-    write_gltf(folder, model, embed_textures)
-    write_dae(folder, model)
-    write_obj(folder, model)
+    if "gltf" in formats:
+        write_gltf(folder, model, embed_textures)
+    if "dae" in formats:
+        write_dae(folder, model)
+    if "obj" in formats:
+        write_obj(folder, model)
