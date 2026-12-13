@@ -309,9 +309,10 @@ def armature_of(skel, mirror=True):
                            mirror_rotations(np.array([b.rot for b in skel.bones]), mirror))
 
 
-def skin_weights(skin, n):
+def skin_weights(skin, n, bones=None):
     """(joints (n,4), weights (n,4)) from the VU skinning data: up to 3 floats "bone index + weight"
-    and the number of bones used."""
+    and the number of bones used. The odd broken value (shaman_A_head has a weight of -0.04) is
+    dropped, and bone indices are kept within the skeleton's `bones`."""
     if skin is None:
         j = np.zeros((n, 4), np.int64)
         w = np.zeros((n, 4))
@@ -321,12 +322,21 @@ def skin_weights(skin, n):
     counts = np.clip(counts, 1, 3)
     idx = np.floor(vals).astype(np.int64)
     w = vals - idx
-    used = np.arange(3)[None, :] < counts[:, None]
+    used = (np.arange(3)[None, :] < counts[:, None]) & (vals >= 0)
+    if bones is not None:
+        used &= idx < bones
     w = np.where(used, w, 0.0)
     idx = np.where(used, idx, 0)
-    w[counts == 1, 0] = 1.0
+    single = counts == 1
+    w[single, 0] = np.where(used[single, 0], 1.0, 0.0)
     total = w.sum(axis=1, keepdims=True)
-    w = np.where(total > 1e-6, w / np.where(total > 1e-6, total, 1.0), [1.0, 0.0, 0.0])
+    # nothing left: all on the first valid bone named
+    first = np.where(used.any(axis=1), idx[np.arange(n), np.argmax(used, axis=1)], 0)
+    empty = total[:, 0] <= 1e-6
+    idx[empty, 0] = first[empty]
+    w[empty] = [1.0, 0.0, 0.0]
+    total = w.sum(axis=1, keepdims=True)
+    w = w / total
     idx = np.where(w > 0, idx, 0)           # glTF wants joint 0 in slots without weight
     return np.pad(idx, ((0, 0), (0, 1))), np.pad(w, ((0, 0), (0, 1)))
 
@@ -386,7 +396,7 @@ def build_ripped(name, models, lib, opts, comment="", skeleton=None, animations=
             prim = dict(material=mkey, pos=pos, nrm=nrm, uv=mesh["uv"], col=col, tris=tris,
                         uv2=mesh.get("uv2") if tex2 is not None else None)
             if skeleton is not None:
-                prim["joints"], prim["weights"] = skin_weights(mesh["skin"], len(pos))
+                prim["joints"], prim["weights"] = skin_weights(mesh["skin"], len(pos), len(skeleton.bones))
             prims_by_obj[model.name if len(models) > 1 else name].append(prim)
     # unique material names
     seen = Counter()
