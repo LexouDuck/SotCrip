@@ -408,7 +408,23 @@ def build_ripped(name, models, lib, opts, comment="", skeleton=None, animations=
         objects.append((oname, out))
     used = {p["material"] for _, ps in objects for p in ps}
     materials = {k: v for k, v in materials.items() if k in used}
-    armature = armature_of(skeleton, not opts.no_mirror) if skeleton is not None else None
+    armature = None
+    if skeleton is not None:
+        armature = armature_of(skeleton, not opts.no_mirror)
+        # skeletons have their root (the hips) at the origin, leaving the rest pose half
+        # underground: lift it so its lowest point is on the ground, as the animations' root
+        # tracks place it in the game
+        ys = [p["pos"][:, 1].min() for _, ps in objects for p in ps if len(p["pos"])]
+        lift = -min(ys) if ys else 0.0
+        if lift:
+            for _, ps in objects:
+                for p in ps:
+                    p["pos"] = p["pos"] + [0.0, lift, 0.0]
+            pos = armature.local_pos.copy()
+            for i, parent in enumerate(armature.parents):
+                if parent < 0:
+                    pos[i, 1] += lift
+            armature = export.Armature(armature.names, armature.parents, pos, armature.local_rot)
     return export.Ripped(name, materials, objects, comment, armature, animations)
 
 
