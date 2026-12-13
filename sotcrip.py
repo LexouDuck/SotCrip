@@ -85,14 +85,30 @@ def base_key(name):
 # ----------------------------------------------------------------------------------------------
 # Naming and folders
 
-COLOSSI = {
-    "minotaur_A": "01_Valus", "bird_A": "05_Avion", "knight_A": "03_Gaius", "minotaur_B": "02_Quadratus",
-    "kirin_A": "04_Phaedra", "minotaur_C": "06_Barba", "eel_B": "07_Hydrus", "yamori_B": "08_Kuromori",
-    "kame_A": "09_Basaran", "snake_C": "10_Dirge", "leo_A": "11_Celosia", "poseidon_A": "12_Pelagia",
-    "narga_A": "13_Phalanx", "cerberus_A": "14_Cenobia", "buddha_A": "15_Argus", "boss_A": "16_Malus",
-}
+# Folder per colossus, numbered and named as on https://teamico.fandom.com/wiki/The_Colossi (the
+# names are fan-made; the game has none), with the internal name prefixes of its models, effects
+# and parts. boss_A uses the mammoth textures (hn_manmos_*), so it is Quadratus ("Mammoth");
+# buddha_A goes with evis_A_dead_body, Malus ("Evis").
+COLOSSI = [
+    ("01_Valus", ("minotaur_a", "mino_a", "minoa")),
+    ("02_Quadratus", ("boss_a", "mammoth")),
+    ("03_Gaius", ("knight",)),
+    ("04_Phaedra", ("kirin",)),
+    ("05_Avion", ("bird",)),
+    ("06_Barba", ("minotaur_b", "mino_b")),
+    ("07_Hydrus", ("eel",)),
+    ("08_Kuromori", ("yamori",)),
+    ("09_Basaran", ("kame", "tortoise")),
+    ("10_Dirge", ("narga",)),
+    ("11_Celosia", ("leo",)),
+    ("12_Pelagia", ("poseidon",)),
+    ("13_Phalanx", ("snake",)),
+    ("14_Cenobia", ("cerberus", "null_cerberus")),
+    ("15_Argus", ("minotaur_c", "mino_c")),
+    ("16_Malus", ("buddha", "evis")),
+]
 CHARACTER_PREFIXES = ("player", "horse", "girl", "dormin", "shaman", "guard", "guad", "baby",
-                      "deer", "lizard", "eagle", "hawk", "fish", "turtle", "bat", "evis")
+                      "deer", "lizard", "eagle", "hawk", "fish", "turtle", "bat")
 MAP_RE = re.compile(r"^(?P<prefix>.+)_(?P<x>[mp]\d\d)_(?P<y>[mp]\d\d)_lyr(?P<layer>\d+)$", re.I)
 GRID_CELL_RE = re.compile(r"^[a-j]\d$", re.I)
 
@@ -117,9 +133,11 @@ def map_cell(name):
 
 
 def colossus_of(name):
-    for key in sorted(COLOSSI, key=len, reverse=True):
-        if name.lower().startswith(key.lower()):
-            return key
+    """The colossus folder a model belongs to (its body, parts, attacks, effects), or None."""
+    low = name.lower()
+    for folder, prefixes in COLOSSI:
+        if low.startswith(prefixes):
+            return folder
     return None
 
 
@@ -128,13 +146,19 @@ def folder_for(name):
     cell = map_cell(name)
     if cell:
         return os.path.join("MAP", cell[0])
+    low = name.lower()
+    if low.startswith("slow_"):             # low-detail stand-ins for map cells and places
+        slow = re.match(r"slow_([a-j]\d)(_|$)", low)
+        return os.path.join("MAP", slow.group(1) if slow else "slow")
+    if re.search(r"(^|_)statue", low):      # the colossi's statues in the shrine, and their debris
+        return "STATUE"
     col = colossus_of(name)
     if col:
-        return os.path.join("COLOSSUS", COLOSSI[col])
-    low = name.lower()
+        return os.path.join("COLOSSUS", col)
     if low.startswith(CHARACTER_PREFIXES):
-        return os.path.join("CHARACTER", low.split("_")[0])
-    if low.startswith(("op_", "demo_", "end_", "ending")):
+        kind = low.split("_")[0]
+        return os.path.join("CHARACTER", {"guad": "guard"}.get(kind, kind))
+    if low.startswith(("op_", "demo_", "end_", "ending")) or re.match(r"op\d+_", low):
         return "CUTSCENE"
     if low.startswith("item_") or low.startswith("fruit_"):
         return "ITEM"

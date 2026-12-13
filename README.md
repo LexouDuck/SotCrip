@@ -30,9 +30,10 @@ distinct models on the US disc):
 
 | folder | what |
 |---|---|
-| `COLOSSUS/NN_Name` | the 16 colossi and their parts, weapons, dead bodies, statues (`knight_A`, `minotaur_A`...) |
+| `COLOSSUS/NN_Name` | the 16 colossi, numbered and named as on the [Team Ico wiki](https://teamico.fandom.com/wiki/The_Colossi), with their parts, armour, weapons, attacks and effects, dead bodies (`knight_A`, `eel_pulse_*`, `null_cerberus_armor_*`...) |
+| `STATUE` | the colossi's statues in the Shrine of Worship, and their debris |
 | `CHARACTER/<kind>` | Wander (`player_*`), Agro (`horse_*`), Mono (`girl_*`), Dormin, Lord Emon and his men... |
-| `MAP/<cell>` | the world's terrain, in chunks: `e5_e5_m01_m01_lyr0` is map cell e5, chunk (-1, -1), layer 0. A cell is a square of the 10 x 10 world grid (a0...j9) or a named place (`arena`, `kirins_hill`, `leos_cave`, `sanctuary`...): 100 cells, up to 72 chunks each (6 x 6 chunks, 2 layers) |
+| `MAP/<cell>` | the world's terrain, in chunks: `e5_e5_m01_m01_lyr0` is map cell e5, chunk (-1, -1), layer 0. A cell is a square of the 10 x 10 world grid (a0...j9) or a named place (`arena`, `kirins_hill`, `leos_cave`, `sanctuary`...): 100 cells, up to 72 chunks each (6 x 6 chunks, 2 layers). Also the low-detail stand-ins for distant cells (`slow_e5`; others in `MAP/slow`) |
 | `ITEM`, `SKY`, `CUTSCENE`, `OBJECT` | fruit, lizard tails, the sky domes, cutscene sets, props, doors, bridges, trees... |
 
 Only the most detailed level of detail is exported (`--lod N` for another), and surfaces the game
