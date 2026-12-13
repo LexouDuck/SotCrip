@@ -73,11 +73,13 @@ class Armature:
 
 
 class Animation:
-    """One clip: frame times (k,) in seconds, local bone rotations (k, n, 4) and, if the clip
-    moves them, local bone translations (k, n, 3) (None: the rest pose's)."""
+    """One clip: frame times (k,) in seconds, local bone rotations (k, n, 4) and the local
+    translations (k, 3) of the bones it moves, {bone index: track} (the others keep the rest
+    pose's)."""
 
     def __init__(self, name, times, rotations, translations=None):
-        self.name, self.times, self.rotations, self.translations = name, times, rotations, translations
+        self.name, self.times, self.rotations = name, times, rotations
+        self.translations = translations or {}
 
 
 class Ripped:
@@ -246,10 +248,15 @@ def _gltf_doc(model, embed_textures=False):
             samplers.append(dict(input=inp, interpolation="LINEAR",
                                  output=buf.accessor(q.astype(np.float32), 5126, "VEC4")))
             channels.append(dict(sampler=len(samplers) - 1, target=dict(node=joint_node[i], path="rotation")))
-            if anim.translations is not None:
-                samplers.append(dict(input=times, interpolation="LINEAR",
-                                     output=buf.accessor(np.asarray(anim.translations[:, i], np.float32),
-                                                         5126, "VEC3")))
+            if i in anim.translations:
+                t = np.asarray(anim.translations[i], np.float64)
+                if len(t) > 1 and np.abs(t - t[0]).max() < 1e-6:
+                    t = t[:1]
+                    if start is None:
+                        start = buf.accessor(np.asarray(anim.times[:1], np.float32), 5126, "SCALAR", None, True)
+                samplers.append(dict(input=start if len(t) == 1 and len(anim.times) > 1 else times,
+                                     interpolation="LINEAR",
+                                     output=buf.accessor(t.astype(np.float32), 5126, "VEC3")))
                 channels.append(dict(sampler=len(samplers) - 1,
                                      target=dict(node=joint_node[i], path="translation")))
         animations.append(dict(name=anim.name, samplers=samplers, channels=channels))

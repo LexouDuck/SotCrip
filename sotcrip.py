@@ -256,8 +256,15 @@ class Animations:
                 if c.bones != len(skel.bones):
                     self.failed[f"{e.name}: {c.bones} bones, its skeleton has {len(skel.bones)}"] += 1
                     continue
+                moves = {}
+                if c.root is not None:
+                    # the root track places the skeleton's root(s) above the model's origin
+                    s = np.array([-1.0, 1.0, 1.0]) if mirror else np.ones(3)
+                    for i, b in enumerate(skel.bones):
+                        if b.parent < 0:
+                            moves[i] = (b.pos + c.root) * s
                 out.append(export.Animation(clip, np.arange(c.frames) / self.fps,
-                                            mirror_rotations(c.rotations, mirror)))
+                                            mirror_rotations(c.rotations, mirror), moves))
             self.cache = {key: out}             # one skeleton's clips at a time (models are sorted)
         return self.cache[key]
 
