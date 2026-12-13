@@ -29,16 +29,16 @@ distinct models on the US disc):
 
 | folder | what |
 |---|---|
-| `Colossi/NN_Name` | the 16 colossi and their parts, weapons, dead bodies, statues (`knight_A`, `minotaur_A`...) |
-| `Characters/<kind>` | Wander (`player_*`), Agro (`horse_*`), Mono (`girl_*`), Dormin, Lord Emon and his men... |
-| `Map/<cell>` | the world's terrain, in chunks: `e5_e5_m01_m01_lyr0` is map cell e5, chunk (-1, -1), layer 0. A cell is a square of the 10 x 10 world grid (a0...j9) or a named place (`arena`, `kirins_hill`, `leos_cave`, `sanctuary`...): 100 cells, up to 72 chunks each (6 x 6 chunks, 2 layers) |
-| `Items`, `Sky`, `Cutscenes`, `Objects` | fruit, lizard tails, the sky domes, cutscene sets, props, doors, bridges, trees... |
+| `COLOSSUS/NN_Name` | the 16 colossi and their parts, weapons, dead bodies, statues (`knight_A`, `minotaur_A`...) |
+| `CHARACTER/<kind>` | Wander (`player_*`), Agro (`horse_*`), Mono (`girl_*`), Dormin, Lord Emon and his men... |
+| `MAP/<cell>` | the world's terrain, in chunks: `e5_e5_m01_m01_lyr0` is map cell e5, chunk (-1, -1), layer 0. A cell is a square of the 10 x 10 world grid (a0...j9) or a named place (`arena`, `kirins_hill`, `leos_cave`, `sanctuary`...): 100 cells, up to 72 chunks each (6 x 6 chunks, 2 layers) |
+| `ITEM`, `SKY`, `CUTSCENE`, `OBJECT` | fruit, lizard tails, the sky domes, cutscene sets, props, doors, bridges, trees... |
 
 Only the most detailed level of detail is exported (`--lod N` for another), and surfaces the game
 flags as never drawn are left out (`--keep-hidden` keeps them).
 
 `--combine-maps` also writes one model per map cell holding all its terrain chunks
-(`Map/_combined/map_e5`); the chunks are stored in world coordinates, so they line up.
+(`MAP/_COMBINED/map_e5`); the chunks are stored in world coordinates, so they line up.
 
 ### Things to know about the output
 

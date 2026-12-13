@@ -124,20 +124,20 @@ def folder_for(name):
     """Category folder (relative) for a model name."""
     cell = map_cell(name)
     if cell:
-        return os.path.join("Map", cell[0])
+        return os.path.join("MAP", cell[0])
     col = colossus_of(name)
     if col:
-        return os.path.join("Colossi", COLOSSI[col])
+        return os.path.join("COLOSSUS", COLOSSI[col])
     low = name.lower()
     if low.startswith(CHARACTER_PREFIXES):
-        return os.path.join("Characters", low.split("_")[0])
+        return os.path.join("CHARACTER", low.split("_")[0])
     if low.startswith(("op_", "demo_", "end_", "ending")):
-        return "Cutscenes"
+        return "CUTSCENE"
     if low.startswith("item_") or low.startswith("fruit_"):
-        return "Items"
+        return "ITEM"
     if low.startswith(("sky", "cloud")):
-        return "Sky"
-    return "Objects"
+        return "SKY"
+    return "OBJECT"
 
 
 # ----------------------------------------------------------------------------------------------
@@ -525,7 +525,7 @@ def combine_maps(args, map_parts, lib, manifest, errors):
         name = f"map_{cell}"
         rip = build_ripped(name, [(m, e.container, e.offset) for m, e in parts], lib, args,
                            comment=f"all {len(parts)} terrain chunks of map cell {cell}")
-        folder = os.path.join(args.output, "Map", "_combined", name)
+        folder = os.path.join(args.output, "MAP", "_COMBINED", name)
         export.write_all(folder, rip, args.embed_textures)
         v, t = rip.counts()
         manifest.append([os.path.relpath(folder, args.output), name, "-", str(len(parts)), str(v), str(t),
