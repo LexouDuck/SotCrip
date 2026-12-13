@@ -19,8 +19,8 @@ No GUI and no Blender needed: plain Python 3.9+ with `numpy` and `Pillow`.
 > Dormin, five colossi, the sky, map chunks of e5, a1 and the first colossus's arena): every model
 > and texture in it decodes, the triangle strips add up exactly to the counts the files declare,
 > and the textures come out unscrambled; the skeletons sit where their skin weights say they
-> should. The animation decoder follows dormin but is not yet checked on the game's own `.anb`
-> files. Not yet run over the whole archive in one go.
+> should, and 120 real animation clips of 10 characters decode into sound poses. Not yet run over
+> the whole archive in one go.
 
 ## What it rips
 
@@ -70,6 +70,11 @@ whole set of clips.
 | `--no-rig` | plain meshes in their rest pose |
 | `--anims none` | rigged, but without the animations |
 | `--fps N` | animation frame rate (default 30) |
+
+Animations play in place: the bones rotate, but the root does not move (no walking forward, no
+bobbing up and down), as the packing of the root's position track is not worked out yet.
+Clips named `*_add_*` are ones the game layers over others for a few bones (hit reactions,
+head turns); they are whole poses, so they play fine on their own.
 
 Not included: the skeletons' helper points (`OptBone_*`: IK targets, weapon and camera anchors),
 whose attachment is not worked out, and animations of objects and cameras (`objanim_*`,

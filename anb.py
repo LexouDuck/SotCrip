@@ -3,10 +3,15 @@ ANB animations (the payload of a .anb XFF file): per-bone rotation tracks for a 
 
 As dormin's anb.ml reads them, offsets from the start of the XFF data section:
   header (at the XFF entry offset)
-    +0x00  12 (signature)       +0x04  frame count (low 16 bits)
+    +0x00  version: 9, 10, 11 or 12 (dormin knew 12)
+    +0x04  frame count (low 16 bits); flags in the high 16 bits (0x0002: has a root track)
     +0x08  offset of one byte per bone: how its track is packed
+    +0x0C  root track (flag 0x0002): three (bias, scale) float pairs, then packed per-frame
+           positions of the root bone whose packing is not worked out; not read
     +0x10  offset of one u32 per bone: where its track's header is
     +0x14  bone count
+    +0x18  count and offset of 16-byte records (flags, translation, rotation and scale offsets),
+           apparently the skeleton's helper points (OptBones); not read
   track packing (per bone)
     0          one constant quaternion (i, j, k, s floats)
     3, 4, 5, 6 a u32 per frame: three 9-bit components (signed, / 256, then x scale + bias from 3
