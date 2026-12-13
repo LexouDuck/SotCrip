@@ -4,10 +4,17 @@ ANB animations (the payload of a .anb XFF file): per-bone rotation tracks for a 
 As dormin's anb.ml reads them, offsets from the start of the XFF data section:
   header (at the XFF entry offset)
     +0x00  version: 9, 10, 11 or 12 (dormin knew 12)
-    +0x04  frame count (low 16 bits); flags in the high 16 bits (0x0002: has a root track)
+    +0x04  frame count (low 16 bits); flags in the high 16 bits, the lowest 4 bits of which say
+           how the root track is stored
     +0x08  offset of one byte per bone: how its track is packed
-    +0x0C  root track (flag 0x0002): three (bias, scale) float pairs, then packed per-frame
-           positions of the root bone whose packing is not worked out; not read
+    +0x0C  root track: where the skeleton's root is (the model's origin is at its feet); per
+           the decompiled MANAGER.XFF (func_00031DB8, behind GetMotionRootIntFrame):
+             kind 0  one position (3 floats)
+             kind 2  three (base, scale) float pairs and a pointer to 3 s16 per frame:
+                     position = value * scale / 32767 + base
+             else    a position (3 floats) per frame
+           These pointers are often 0 in the file: their relocation points them at the start of
+           the data section, so 0 is a valid offset (true of every clip of the sample).
     +0x10  offset of one u32 per bone: where its track's header is
     +0x14  bone count
     +0x18  count and offset of 16-byte records (flags, translation, rotation and scale offsets),
@@ -37,10 +44,11 @@ class AnbError(ValueError):
 
 
 class Clip:
-    def __init__(self, name, rotations, kinds):
+    def __init__(self, name, rotations, kinds, root=None):
         self.name = name
         self.rotations = rotations      # (frames, bones, 4) local rotations
         self.kinds = kinds              # packing per bone
+        self.root = root                # (frames, 3) positions of the root bone(s), or None
 
     @property
     def frames(self):
@@ -116,6 +124,20 @@ def _track(kind, sec, off, frames):
     raise AnbError(f"unknown track packing {kind}")
 
 
+def _root_track(sec, off, kind, frames):
+    if kind == 0:
+        return np.tile(_f32(sec, off, 3), (frames, 1))
+    if kind == 2:
+        fl = _f32(sec, off, 6)
+        keys = struct.unpack_from("<I", sec, off + 24)[0]
+        if keys + 6 * frames > len(sec):
+            raise AnbError("root keys run past the end of the file")
+        v = np.frombuffer(sec, "<i2", 3 * frames, keys).reshape(frames, 3).astype(np.float64)
+        return v * fl[1::2] / 32767.0 + fl[0::2]
+    return np.frombuffer(sec, "<f4", 3 * frames, off).reshape(frames, 3).astype(np.float64) \
+        if off + 12 * frames <= len(sec) else _f32(sec, off, 3 * frames)
+
+
 def parse_anb(data, name=""):
     try:
         sec, entry = Xff(data).payload()
@@ -123,8 +145,8 @@ def parse_anb(data, name=""):
         raise AnbError(str(e))
     if entry + 24 > len(sec) or struct.unpack_from("<I", sec, entry)[0] not in (9, 10, 11, 12):
         raise AnbError("no ANB signature")
-    frames = struct.unpack_from("<I", sec, entry + 4)[0] & 0xFFFF
-    kinds_off = struct.unpack_from("<I", sec, entry + 8)[0]
+    frames, flags = struct.unpack_from("<HH", sec, entry + 4)
+    kinds_off, root_off = struct.unpack_from("<II", sec, entry + 8)
     tracks_off, bones = struct.unpack_from("<II", sec, entry + 16)
     if not frames or not 0 < bones < 1024 or kinds_off + bones > len(sec) or tracks_off + 4 * bones > len(sec):
         raise AnbError("bad ANB header")
@@ -136,4 +158,8 @@ def parse_anb(data, name=""):
     norm = np.linalg.norm(rot, axis=2, keepdims=True)
     rot = np.where(norm > 1e-9, rot / np.where(norm > 1e-9, norm, 1.0), [0.0, 0.0, 0.0, 1.0])
     rot *= [-1.0, -1.0, -1.0, 1.0]          # to the usual convention, as in skb
-    return Clip(name, rot, kinds)
+    try:
+        root = _root_track(sec, root_off, flags & 0xF, frames)
+    except (AnbError, struct.error):
+        root = None
+    return Clip(name, rot, kinds, root)
