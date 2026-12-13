@@ -317,6 +317,7 @@ def skin_weights(skin, n):
     w[counts == 1, 0] = 1.0
     total = w.sum(axis=1, keepdims=True)
     w = np.where(total > 1e-6, w / np.where(total > 1e-6, total, 1.0), [1.0, 0.0, 0.0])
+    idx = np.where(w > 0, idx, 0)           # glTF wants joint 0 in slots without weight
     return np.pad(idx, ((0, 0), (0, 1))), np.pad(w, ((0, 0), (0, 1)))
 
 
