@@ -27,6 +27,11 @@ Worked out from dormin (nmo.ml, reeng/nmo.py) and the celosia port's notes on th
     V4-32 at addr 0    GIF tag (NLOOP = vertex count, PRIM)
     V3-32 at addr 1    positions               V3-32 at addr 2    normals (float)
     V4-16 at addr 2    normals (x 1/4096)      V2-16              texture coords (x 1/4096)
+    V4-16 at addr 3    two pairs of texture coords, on two-texture surfaces (SRF texture mode
+                       2): the first for the texture, the second for the overlay texture
+                       (cracks, scratches...), drawn in a second pass with clamped UVs
+    V4-16 at addr 2    the same two pairs, in map terrain, which has no normals (told apart
+                       from normals by their length)
     V4-8               vertex colours (0x80 = 1.0)
     V4-32 at addr > 0  skinning: 3 floats "bone index + weight" and the number of bones
   dormin draws each batch as one triangle strip.
@@ -53,10 +58,10 @@ def _cstr(sec, off):
 
 
 class Batch:
-    __slots__ = ("pos", "nrm", "uv", "col", "skin", "prim", "nloop")
+    __slots__ = ("pos", "nrm", "uv", "uv2", "col", "skin", "prim", "nloop")
 
     def __init__(self):
-        self.pos = self.nrm = self.uv = self.col = self.skin = None
+        self.pos = self.nrm = self.uv = self.uv2 = self.col = self.skin = None
         self.prim = None
         self.nloop = None
 
@@ -174,10 +179,19 @@ def parse_vertex_block(sec, off, size, stats):
                 cur.pos = np.frombuffer(sec, "<f4", 3 * n, pos).reshape(n, 3).astype(np.float64)
             elif (vn, vl) == (2, 0) and addr == 2:          # V3-32 normals
                 cur.nrm = np.frombuffer(sec, "<f4", 3 * n, pos).reshape(n, 3).astype(np.float64)
-            elif (vn, vl) == (3, 1) and addr == 2:          # V4-16 normals
+            elif (vn, vl) == (3, 1) and addr == 3:          # V4-16 two texture coords
                 v = np.frombuffer(sec, "<u2" if usn else "<i2", 4 * n, pos).reshape(n, 4)
-                cur.nrm = v[:, :3].astype(np.float64) / 4096.0
-                stats["nrm16"] += 1
+                cur.uv = v[:, :2].astype(np.float64) / 4096.0
+                cur.uv2 = v[:, 2:].astype(np.float64) / 4096.0
+            elif (vn, vl) == (3, 1) and addr == 2:          # V4-16: normals, or two UV pairs
+                v = np.frombuffer(sec, "<u2" if usn else "<i2", 4 * n, pos).reshape(n, 4)
+                v = v.astype(np.float64) / 4096.0
+                if is_normals(v[:, :3], n):
+                    cur.nrm = v[:, :3]
+                    stats["nrm16"] += 1
+                else:                       # map terrain: no normals, UVs in their place
+                    cur.uv, cur.uv2 = v[:, :2], v[:, 2:]
+                    stats["uv2_at_2"] += 1
             elif (vn, vl) == (1, 1):                        # V2-16 texture coords
                 v = np.frombuffer(sec, "<u2" if usn else "<i2", 2 * n, pos).reshape(n, 2)
                 cur.uv = v.astype(np.float64) / 4096.0
@@ -420,7 +434,7 @@ def parse_nmo(data, name=""):
         m.stats["batches"] += len(batches)
         m.stats["strips_declared"] += strip
         m.stats["tris_declared"] += tri
-        P, N, U, C, S, T = [], [], [], [], [], []
+        P, N, U, U2, C, S, T = [], [], [], [], [], [], []
         base = 0
         strip_tris = 0
         for b in batches:
@@ -428,6 +442,7 @@ def parse_nmo(data, name=""):
             P.append(b.pos)
             N.append(b.nrm if is_normals(b.nrm, n) else np.full((n, 3), np.nan))
             U.append(b.uv if b.uv is not None and len(b.uv) == n else np.zeros((n, 2)))
+            U2.append(b.uv2 if b.uv2 is not None and len(b.uv2) == n else None)
             C.append(b.col if b.col is not None and len(b.col) == n else np.full((n, 4), 0x80, np.uint8))
             if b.skin is not None and len(b.skin[0]) == n:
                 S.append(b.skin)
@@ -456,6 +471,7 @@ def parse_nmo(data, name=""):
             skin = (np.vstack([s[0] for s in S]), np.concatenate([s[1] for s in S]))
         m.meshes.append(dict(surface=surf, lod=lod, part=part, pos=pos,
                              nrm=nrm if has_nrm else None, uv=np.vstack(U),
+                             uv2=np.vstack(U2) if all(u is not None for u in U2) else None,
                              col=np.vstack(C), skin=skin, tris=tris, packet=i))
     inward = name.lower().startswith("sky")
     for lod in {mh["lod"] for mh in m.meshes}:
