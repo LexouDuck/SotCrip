@@ -9,7 +9,8 @@ Writers for a riplib.model.Model, the same in every *rip script:
   <image>.png                the textures (write_textures), shared by all of them and never
                              embedded unless asked (The Models Resource wants them apart)
 
-write_model() writes the textures and a list of formats at once. Texture animations
+write_model() writes the textures and a list of formats at once (.blend files through
+riplib.blend, which runs Blender once at the end). Texture animations
 (material channels: scrolling UVs, flipbooks, colour changes) go into the glTF only with
 tex_anims=True, through KHR_texture_transform + KHR_animation_pointer, which few programs
 read; COLLADA and OBJ have no way to hold them.
@@ -836,20 +837,28 @@ def write_dae(folder, model, anims=True, variant=None, name=None):
 # --------------------------------------------------------------------------- all at once
 
 def write_model(folder, model, formats=("gltf",), tex_anims=False, embed_textures=False,
-                dae_anims=True, variant=None, name=None, comment=None):
-    """The textures and every format asked for ('blend' is left to riplib.blend, which needs
-    Blender). Returns the paths written."""
+                dae_anims=True, variant=None, name=None, comment=None, blend=None, hook=None, **job):
+    """The textures and every format asked for. 'blend' needs blend, a riplib.blend.BlendJobs,
+    which makes the .blend files at the end of the run (from the .gltf, or from a glTF written
+    for it); hook and job go with the model's job. Returns the paths written."""
     os.makedirs(folder, exist_ok=True)
     out = []
     if not embed_textures or set(formats) & {"dae", "obj", "blend"}:
         out += [os.path.join(folder, f) for f in write_textures(folder, model)]
+    gltf = None
     for fmt in formats:
         if fmt == "gltf":
-            out.append(write_gltf(folder, model, tex_anims, variant, name, embed_textures=embed_textures))
+            gltf = write_gltf(folder, model, tex_anims, variant, name, embed_textures=embed_textures)
+            out.append(gltf)
         elif fmt == "glb":
             out.append(write_glb(folder, model, embed_textures, tex_anims, variant, name))
         elif fmt == "dae":
             out.append(write_dae(folder, model, dae_anims, variant, name))
         elif fmt == "obj":
             out.append(write_obj(folder, model, variant, name, comment))
+        elif fmt == "blend":
+            if blend is None:
+                raise ValueError("write_model: the blend format needs a riplib.blend.BlendJobs")
+            j = blend.add(folder, model, gltf if not embed_textures else None, name, tex_anims, variant, hook, **job)
+            out.append(j["blend"])
     return out

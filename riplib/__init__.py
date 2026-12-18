@@ -9,6 +9,7 @@ the others.
   ndsrom.py      Nintendo DS ROMs (.nds), same interface as discimage
   model.py       the model every ripper builds (a small glTF-like scene graph)
   export.py      writes a model as .gltf/.bin, .glb, .dae, .obj and the PNG textures
+  blend.py       .blend files, made by Blender from the glTFs (one Blender run per rip)
   log.py         the console output: one row per model, warnings, totals
   cli.py         the command-line options every ripper shares
 """

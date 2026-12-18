@@ -6,9 +6,10 @@ ready-to-upload folders, one per model, each containing
 | file | contents |
 |---|---|
 | `<name>.gltf` + `<name>.bin` | glTF 2.0: skeleton, animations, vertex colours, both UV sets |
-| `<name>.dae` | COLLADA 1.4.1: skeleton, vertex colours, both UV sets |
-| `<name>.obj` / `.mtl` | Wavefront OBJ (vertex colours as `v x y z r g b`) |
-| `<name>.blend` | with `--blend`: Blender scene with the skeleton, every animation as an action, and materials rebuilt as shader nodes |
+| `<name>.glb` | with `--formats glb`: the same in one binary glTF file |
+| `<name>.dae` | with `--formats dae`: COLLADA 1.4.1: skeleton, vertex colours, both UV sets |
+| `<name>.obj` / `.mtl` | with `--formats obj`: Wavefront OBJ (vertex colours as `v x y z r g b`) |
+| `<name>.blend` | with `--formats blend`: Blender scene with the skeleton, every animation as an action, and materials rebuilt as shader nodes |
 | `<texture>.png` | the textures, named as in the game, shared by all the formats |
 
 plus a `manifest.tsv` listing every model (folder, name, where it came from, vertex / triangle /
@@ -66,10 +67,11 @@ flags as never drawn are left out (`--keep-hidden` keeps them).
 
 ### Blender files
 
-`--blend` also writes a `.blend` per model. It needs either Blender's Python module
+`--formats blend` writes a `.blend` per model. It needs either Blender's Python module
 (`pip install bpy`, the version made for your Python) or Blender itself (found on the PATH, or
 given with `--blender "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe"`). Blender
-imports the `.gltf` and sotcrip rebuilds each material as shader nodes: the overlay texture over
+imports the `.gltf` and sotcrip rebuilds each material as shader nodes (`riplib/blend.py`, the same
+in every *rip script, runs Blender once for the whole rip; sotcrip's `blend.py` is its hook): the overlay texture over
 the base one, vertex colours, lit or unlit shading, additive glows, alpha clip or blending. Textures
 are linked with relative paths to the PNGs next to the `.blend`. To convert models ripped
 earlier: `blender --background --factory-startup --python blend.py -- sotc_models`.
@@ -120,7 +122,7 @@ python sotcrip.py rip "Shadow of the Colossus (USA).iso" -o sotc_models
 python sotcrip.py rip NICO.DAT -o sotc_models
 python sotcrip.py rip NICO.DAT -o out --only knight_A,player_A*     # model names or wildcards
 python sotcrip.py rip NICO.DAT -o out --combine-maps
-python sotcrip.py rip NICO.DAT -o out --blend                         # also .blend files
+python sotcrip.py rip NICO.DAT -o out --formats gltf,blend            # also .blend files
 python sotcrip.py list NICO.DAT --kind nmo                           # what is inside
 python sotcrip.py rip NICO.DAT -o out --dump sample                  # small extract for debugging (out/_dump/sample/)
 ```
@@ -135,8 +137,8 @@ output folder.
 | `--double-sided` | make every material double-sided |
 | `--no-mirror` | keep the game's left-handed coordinates (by default X is mirrored so models are not flipped in Blender & co.) |
 | `--no-vertex-colors` | leave out the vertex colours (the terrain's baked lighting) |
+| `--formats LIST` | what to write for each model, comma-separated: `gltf` (`.gltf` + `.bin`), `glb`, `dae`, `obj`, `blend` (see "Blender files"); `none` for the textures only. Default: `gltf` (`--format` is the same option) |
 | `--embed-textures` | also put the textures inside the `.bin` |
-| `--no-gltf`, `--no-dae`, `--no-obj` | leave out a format (with `--blend --no-gltf`, the glTF is only written for Blender to read, then removed) |
 | `--dump KINDS` | instead of ripping, write these (comma-separated) to `<out>/_dump/<kind>/` and stop: `files` (every named file of `NICO.DAT`, in folders by container), `sample` (`sotc_sample.zip`, a small zip of game files for debugging sotcrip; `--sample-models` and `--sample-max-mb` choose what goes in) |
 
 ## How it works
@@ -149,7 +151,7 @@ output folder.
 | `nmo.py` | `NMO` models: texture list, surfaces, draw packets, and their VIF vertex streams (positions, normals, UVs, colours, skin weights) |
 | `skb.py` | `SKB` skeletons: bone hierarchy and rest pose |
 | `anb.py` | `ANB` animations: per-bone rotation tracks in their five packings, and the root track |
-| `blend.py` | the `.blend` files: Blender imports the glTF, materials are rebuilt as shader nodes |
+| `blend.py` | the `.blend` files: after Blender imported the glTF (`riplib/blend.py`), the materials are rebuilt as shader nodes |
 | `export.py` | a ripped model as the riplib model (`riplib/model.py`), which `riplib/export.py` writes as glTF, COLLADA and OBJ |
 | `riplib/` | code shared by every *rip script (FF8rip, FF9rip, FFTrip, CvSotNrip, MGSrip, MPHDSrip, SotCrip, SC2rip; the same files in each): `discimage.py` + `ecm.py` read disc images (`.iso`/`.cue`/`.bin`/`.bin.ecm`), `ndsrom.py` DS ROMs; `model.py` is the model every ripper builds before writing files (nodes, meshes, skins, materials, animations), which `export.py` writes as glTF, GLB, COLLADA and OBJ |
 | `tools/make_synthetic.py` | builds a fake `NICO.DAT` for testing |

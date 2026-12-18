@@ -5,8 +5,12 @@ everywhere.
   --dump KINDS    write these things (comma-separated) instead of ripping, each into
                   <out>/_dump/<kind>/, then stop; every ripper has "files" (the game's raw
                   files) and its own kinds (e.g. "sample": a small zip for debugging)
+  --formats LIST  the files to write for each model, comma-separated, from obj, dae, glb,
+                  gltf, blend (default: gltf); --format is the same option
 """
 import os
+
+FORMATS = ("gltf", "glb", "dae", "obj", "blend")
 
 
 def add_dump(ap, kinds):
@@ -47,3 +51,20 @@ def dump_disc_files(disc, dest, log=print, wanted=None):
         n += 1
     log(f"  {n} files of {disc.label} written to {dest}")
     return n
+
+
+def add_formats(ap, default="gltf"):
+    """--formats (also --format)."""
+    ap.add_argument("--formats", "--format", dest="formats", default=default, metavar="LIST",
+                    help="what to write for each model, comma-separated: gltf (.gltf + .bin), glb, dae, obj, blend "
+                         f"(.blend, made by Blender from the glTF); 'none' for the textures only (default: {default})")
+
+
+def formats(args):
+    """The formats --formats asks for, in a fixed order."""
+    spec = (getattr(args, "formats", None) or "").lower()
+    asked = [f.strip().lstrip(".") for f in spec.split(",") if f.strip() and f.strip() != "none"]
+    bad = [f for f in asked if f not in FORMATS]
+    if bad:
+        raise SystemExit(f"--formats: unknown {', '.join(bad)} (use: {', '.join(FORMATS)}, or none)")
+    return [f for f in FORMATS if f in asked]

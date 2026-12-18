@@ -13,8 +13,10 @@ material's extras.sotcrip):
 The skeleton and every animation come along from the glTF (one action per clip). Textures stay
 as the PNG files next to the .blend, linked with relative paths.
 
-Run by `sotcrip.py rip ... --blend` (in the same Python if Blender's `bpy` module is installed,
-otherwise with the `blender` program), or on its own, over every .gltf in a folder:
+It is the hook of riplib/blend.py (the same in every *rip script), which imports the glTF and
+saves the .blend: run by `sotcrip.py rip ... --formats blend` (in the same Python if Blender's
+`bpy` module is installed, otherwise with the `blender` program), or on its own, over every
+.gltf in a folder:
 
     blender --background --factory-startup --python blend.py -- sotc_models
 """
@@ -195,51 +197,20 @@ def _render_method(mat, method):
         mat.blend_method = "BLEND" if method == "BLENDED" else "HASHED"
 
 
-def convert(bpy, gltf_path, blend_path=None):
-    blend_path = blend_path or os.path.splitext(gltf_path)[0] + ".blend"
-    folder = os.path.dirname(os.path.abspath(gltf_path))
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=gltf_path)
+def fixup(bpy, job):
+    """riplib/blend.py's hook, after it imported the glTF: the materials rebuilt as shader
+    nodes."""
+    folder = os.path.dirname(os.path.abspath(job["blend"]))
     users = _material_users(bpy)
     for mat in bpy.data.materials:
         rebuild_material(bpy, mat, folder, users)
-    scene = bpy.context.scene
-    actions = list(bpy.data.actions)
-    if actions:
-        frames = [int(a.frame_range[1]) for a in actions]
-        scene.frame_start, scene.frame_end = 0, max(frames)
-        scene.render.fps = 30
-    for img in bpy.data.images:
-        if img.packed_file is not None:
-            continue
-        if img.filepath:
-            img.filepath = bpy.path.relpath(bpy.path.abspath(img.filepath), start=folder)
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(blend_path), compress=True,
-                                relative_remap=True)
-    return blend_path
-
-
-def convert_all(bpy, paths, progress=None):
-    errors = []
-    for i, p in enumerate(paths):
-        try:
-            convert(bpy, p)
-        except Exception as e:      # keep going
-            errors.append(f"{p}\t{type(e).__name__}: {e}")
-        if progress:
-            progress(i + 1, len(paths))
-    return errors
-
-
-def gltf_files(root):
-    out = []
-    for folder, _dirs, files in os.walk(root):
-        out += [os.path.join(folder, f) for f in files if f.endswith(".gltf")]
-    return sorted(out)
 
 
 if __name__ == "__main__":
-    import bpy  # noqa: E402  (run inside Blender)
+    # on its own, over every .gltf in folders (and/or a .txt list of .gltf files):
+    #     blender --background --factory-startup --python blend.py -- sotc_models
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from riplib import blend as riplib_blend  # noqa: E402
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
     paths = []
     for a in args:
@@ -247,9 +218,10 @@ if __name__ == "__main__":
             with open(a, encoding="utf-8") as f:
                 paths += [line.strip() for line in f if line.strip()]
         elif os.path.isdir(a):
-            paths += gltf_files(a)
+            for folder, _dirs, files in os.walk(a):
+                paths += sorted(os.path.join(folder, f) for f in files if f.endswith(".gltf"))
         else:
             paths.append(a)
-    errs = convert_all(bpy, paths, lambda i, n: print(f"blend {i}/{n}", flush=True))
-    for e in errs:
-        print("ERROR\t" + e, flush=True)
+    jobs = [dict(gltf=os.path.abspath(p), blend=os.path.splitext(os.path.abspath(p))[0] + ".blend",
+                 hook=os.path.abspath(__file__), fps=30) for p in paths]
+    riplib_blend.run_jobs(jobs, lambda m: print(m, flush=True))

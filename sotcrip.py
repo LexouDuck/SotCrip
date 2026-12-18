@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 sotcrip: rips the 3D models of Shadow of the Colossus (PS2) from NICO.DAT into ready-to-upload
-folders, one per model, each holding the model as .obj/.mtl, .dae and .gltf/.bin with its textures
-as .png.
+folders, one per model, each holding the model as .gltf/.bin (or the --formats asked for: .glb,
+.dae, .obj/.mtl, .blend) with its textures as .png.
 
     python sotcrip.py rip   NICO.DAT -o out            # everything
     python sotcrip.py rip   NICO.DAT -o out --only knight_A,player_A_dummy
@@ -18,9 +18,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
-import subprocess
-import tempfile
 import time
 import traceback
 import zipfile
@@ -37,6 +34,7 @@ from skb import SkbError, parse_skb
 from anb import AnbError, parse_anb
 from riplib import discimage
 from riplib import cli
+from riplib.blend import BlendJobs
 from riplib.log import Log
 
 VERSION = "0.1"
@@ -586,6 +584,8 @@ def cmd_rip(args):
         dump(args, dumps)
         return
     log = args.log = Log()
+    args.formats = cli.formats(args)
+    args.blends = BlendJobs(args.blender, log=log.info)
     nd = open_index(args.nicodat, args.cache or args.output)
     lib = Library(nd)
     skels = Skeletons(nd)
@@ -597,7 +597,6 @@ def cmd_rip(args):
     os.makedirs(args.output, exist_ok=True)
     manifest = []
     errors = []
-    written = []
     map_parts = defaultdict(list)
     for name, entries in models:
         e = entries[0]
@@ -624,8 +623,7 @@ def cmd_rip(args):
                 log.warn(f"{name} ({e.container}): no triangles at LOD {args.lod}")
                 continue
             folder = os.path.join(args.output, folder_for(name) if not args.flat else "", sname)
-            model = export.write_all(folder, rip, args.embed_textures, formats(args))
-            written.append(os.path.join(folder, f"{sname}.gltf"))
+            model = export.write_all(folder, rip, args.embed_textures, args.formats, args.blends)
             log.model(os.path.relpath(folder, args.output).replace(os.sep, "/"), e.name, model)
             missing = sum(1 for k in rip.materials.values() if k["texture"] is None)
             manifest.append([os.path.relpath(folder, args.output), name, e.container, str(len(entries)),
@@ -637,14 +635,8 @@ def cmd_rip(args):
             if args.debug:
                 traceback.print_exc()
     if args.combine_maps:
-        combine_maps(args, map_parts, lib, manifest, errors, written)
-    if args.blend:
-        errors += make_blends(args, written)
-        if args.no_gltf:                    # only written for Blender to read
-            for p in written:
-                for f in (p, os.path.splitext(p)[0] + ".bin"):
-                    if os.path.exists(f):
-                        os.remove(f)
+        combine_maps(args, map_parts, lib, manifest, errors)
+    errors += args.blends.run()
     with open(os.path.join(args.output, "manifest.tsv"), "w", encoding="utf-8", newline="\n") as f:
         f.write("folder\tname\tcontainer\tcopies\tvertices\ttriangles\ttextures\tuntextured_materials\tlod_count\tskeleton\tanimations\tnotes\n")
         for row in manifest:
@@ -658,51 +650,7 @@ def cmd_rip(args):
     log.done(args.output)
 
 
-def formats(args):
-    """The model formats to write (the glTF is also needed to make the .blend files)."""
-    out = [f for f in export.FORMATS if not getattr(args, f"no_{f}", False)]
-    if args.blend and "gltf" not in out:
-        out.append("gltf")
-    return tuple(out)
-
-
-def make_blends(args, gltfs):
-    """Turn the written .gltf files into .blend files (blend.py), with Blender's Python module if
-    it is installed here, else with the blender program. Returns error lines."""
-    if not gltfs:
-        return []
-    here = os.path.dirname(os.path.abspath(__file__))
-    try:
-        import bpy                          # pip install bpy (the version for this Python)
-    except ImportError:
-        bpy = None
-    if bpy is not None and not args.blender:
-        import blend
-        print(f"  writing {len(gltfs)} .blend files...")
-        return [f"blend\t{e}" for e in blend.convert_all(
-            bpy, gltfs, lambda i, n: print(f"\r  {i}/{n} .blend files", end="", flush=True))]
-    exe = args.blender or shutil.which("blender")
-    if not exe:
-        print("  no .blend files: Blender was not found (install Blender and put it on the PATH, "
-              "give --blender PATH, or pip install bpy)")
-        return ["blend\tBlender not found: no .blend files written"]
-    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
-        f.write("\n".join(os.path.abspath(p) for p in gltfs))
-        listfile = f.name
-    print(f"  writing {len(gltfs)} .blend files with {exe}...")
-    try:
-        proc = subprocess.run([exe, "--background", "--factory-startup", "--python",
-                               os.path.join(here, "blend.py"), "--", listfile],
-                              capture_output=True, text=True, errors="replace")
-    finally:
-        os.unlink(listfile)
-    errs = [f"blend\t{line[6:]}" for line in proc.stdout.splitlines() if line.startswith("ERROR\t")]
-    if proc.returncode:
-        errs.append(f"blend\tBlender exited with code {proc.returncode}: {proc.stderr.strip()[-500:]}")
-    return errs
-
-
-def combine_maps(args, map_parts, lib, manifest, errors, written):
+def combine_maps(args, map_parts, lib, manifest, errors):
     """One extra model per map cell holding all its chunks (both layers). Chunks are stored in
     world coordinates, so they line up as they are."""
     for cell, parts in sorted(map_parts.items()):
@@ -712,9 +660,8 @@ def combine_maps(args, map_parts, lib, manifest, errors, written):
         rip = build_ripped(name, [(m, e.container, e.offset) for m, e in parts], lib, args,
                            comment=f"all {len(parts)} terrain chunks of map cell {cell}")
         folder = os.path.join(args.output, "MAP", "_COMBINED", name)
-        model = export.write_all(folder, rip, args.embed_textures, formats(args))
+        model = export.write_all(folder, rip, args.embed_textures, args.formats, args.blends)
         args.log.model(os.path.relpath(folder, args.output).replace(os.sep, "/"), f"map cell {cell}", model)
-        written.append(os.path.join(folder, f"{name}.gltf"))
         v, t = rip.counts()
         manifest.append([os.path.relpath(folder, args.output), name, "-", str(len(parts)), str(v), str(t),
                          str(len(rip.textures())), "", "", "", "", "combined map cell"])
@@ -832,12 +779,8 @@ def main(argv=None):
                    help="clip: every clip starts at the model's spot (default); world: where the "
                         "game puts it (cutscenes far away); none: everything in place")
     p.add_argument("--embed-textures", action="store_true", help="put the textures inside the .bin too")
-    p.add_argument("--no-gltf", action="store_true", help="no .gltf/.bin files")
-    p.add_argument("--no-dae", action="store_true", help="no .dae files")
-    p.add_argument("--no-obj", action="store_true", help="no .obj/.mtl files")
-    p.add_argument("--blend", action="store_true",
-                   help="also write a .blend per model (needs Blender, or its bpy module)")
-    p.add_argument("--blender", help="the Blender program to use for --blend (default: on the PATH)")
+    cli.add_formats(p)
+    p.add_argument("--blender", help="the Blender program to use for --formats blend (default: on the PATH)")
     p.add_argument("--debug", action="store_true")
     cli.add_dump(p, DUMPS)
     p.add_argument("--sample-models", help="with --dump sample: comma-separated model names/wildcards to include")

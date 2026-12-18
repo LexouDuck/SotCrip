@@ -11,6 +11,7 @@ two_sided)} and objects [(object name, [prim])], a prim being dict(material, pos
 uv (n,2), col (n,4) floats 0..1 or None, tris (m,3)), plus, for a rigged model, joints (n,4) and
 weights (n,4). A rigged model also has an Armature; the mesh is given in its rest pose.
 """
+import os
 import re
 
 import numpy as np
@@ -166,11 +167,10 @@ def to_model(model):
     return out
 
 
-FORMATS = ("gltf", "dae", "obj")
-
-
-def write_all(folder, model, embed_textures=False, formats=FORMATS):
-    """Write a Ripped in each format through riplib; returns the riplib model written."""
+def write_all(folder, model, embed_textures=False, formats=("gltf",), blend=None):
+    """Write a Ripped in each format through riplib (blend: a riplib.blend.BlendJobs, for
+    the blend format, with blend.py as its hook); returns the riplib model written."""
     out = to_model(model)
-    rexport.write_model(folder, out, formats, embed_textures=embed_textures)
+    rexport.write_model(folder, out, formats, embed_textures=embed_textures, blend=blend,
+                        hook=os.path.join(os.path.dirname(os.path.abspath(__file__)), "blend.py"), fps=30)
     return out
