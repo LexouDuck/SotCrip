@@ -11,6 +11,10 @@ everywhere.
   -v, --verbose   print more: what is being done, details, a traceback for each failure
   --blender PATH  the Blender program that makes the .blend files (--formats blend)
   --tmp DIR       where temporary files go (decoded .ecm images...; default: the system's)
+  --fps N         play the animations at N frames per second (default: the game's rate)
+
+adjust(args, model) applies the options that change a riplib Model (--fps...) to it, once,
+before it is written.
 """
 import os
 import tempfile
@@ -106,3 +110,17 @@ def tempdir(args, prefix="rip_"):
     if tmp:
         os.makedirs(tmp, exist_ok=True)
     return tempfile.TemporaryDirectory(prefix=prefix, dir=tmp)
+
+
+def add_fps(ap, default, note=""):
+    """--fps N; default: the game's rates, in words (e.g. "30, the game's")."""
+    ap.add_argument("--fps", type=float, default=0, metavar="N",
+                    help=f"play the animations at N frames per second (default: {default})"
+                         + (f"; {note}" if note else ""))
+
+
+def adjust(args, model):
+    """Apply the options that change a riplib Model to it: --fps. Returns the model."""
+    if getattr(args, "fps", 0):
+        model.set_fps(args.fps)
+    return model

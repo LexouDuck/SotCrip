@@ -302,7 +302,7 @@ class Animations:
                         if b.parent < 0:
                             moves[i] = (b.pos + c.root) * s
                 out.append(export.Animation(clip, np.arange(c.frames) / self.fps,
-                                            mirror_rotations(c.rotations, mirror), moves))
+                                            mirror_rotations(c.rotations, mirror), moves, fps=self.fps))
             self.cache = {key: out}             # one skeleton's clips at a time (models are sorted)
         return self.cache[key]
 
@@ -401,7 +401,7 @@ def place_clips(animations, armature, objects, mode):
             if abs(first[1] - rest[1]) > height:
                 off[1] = first[1] - rest[1]
             moves = {i: np.asarray(t) - off for i, t in moves.items()}
-        out.append(export.Animation(a.name, a.times, a.rotations, moves))
+        out.append(export.Animation(a.name, a.times, a.rotations, moves, fps=a.fps))
     return out
 
 
@@ -606,7 +606,7 @@ def cmd_rip(args):
     nd = open_index(args.nicodat, args.cache or args.output, tmpdir=args.tmp)
     lib = Library(nd)
     skels = Skeletons(nd)
-    anims = Animations(nd, skels.keys, args.fps) if args.anims != "none" else None
+    anims = Animations(nd, skels.keys, export.FPS) if args.anims != "none" else None
     only = [s.strip() for s in args.only.split(",")] if args.only else None
     log.info("  finding the distinct models...")
     models = unique_models(nd, only)
@@ -640,7 +640,8 @@ def cmd_rip(args):
                 log.warn(f"{name} ({e.container}): no triangles at LOD {args.lod}")
                 continue
             folder = os.path.join(args.output, folder_for(name) if not args.flat else "", sname)
-            model = export.write_all(folder, rip, args.embed_textures, args.formats, args.blends)
+            model = export.write_all(folder, rip, args.embed_textures, args.formats, args.blends,
+                                     adjust=lambda m: cli.adjust(args, m))
             log.model(os.path.relpath(folder, args.output).replace(os.sep, "/"), e.name, model)
             missing = sum(1 for k in rip.materials.values() if k["texture"] is None)
             manifest.append([os.path.relpath(folder, args.output), name, e.container, str(len(entries)),
@@ -676,7 +677,8 @@ def combine_maps(args, map_parts, lib, manifest, errors):
         rip = build_ripped(name, [(m, e.container, e.offset) for m, e in parts], lib, args,
                            comment=f"all {len(parts)} terrain chunks of map cell {cell}")
         folder = os.path.join(args.output, "MAP", "_COMBINED", name)
-        model = export.write_all(folder, rip, args.embed_textures, args.formats, args.blends)
+        model = export.write_all(folder, rip, args.embed_textures, args.formats, args.blends,
+                                     adjust=lambda m: cli.adjust(args, m))
         args.log.model(os.path.relpath(folder, args.output).replace(os.sep, "/"), f"map cell {cell}", model)
         v, t = rip.counts()
         manifest.append([os.path.relpath(folder, args.output), name, "-", str(len(parts)), str(v), str(t),
@@ -791,7 +793,7 @@ def main(argv=None):
     p.add_argument("--no-rig", action="store_true", help="no skeletons: plain meshes in their rest pose")
     p.add_argument("--anims", choices=("all", "none"), default="all",
                    help="put every animation of a rigged model's skeleton in its glTF (default), or none")
-    p.add_argument("--fps", type=float, default=30.0, help="animation frame rate (default 30)")
+    cli.add_fps(p, "30, the game's")
     p.add_argument("--root-motion", choices=("clip", "world", "none"), default="clip",
                    help="clip: every clip starts at the model's spot (default); world: where the "
                         "game puts it (cutscenes far away); none: everything in place")

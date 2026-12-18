@@ -89,7 +89,7 @@ whole set of clips.
 |---|---|
 | `--no-rig` | plain meshes in their rest pose |
 | `--anims none` | rigged, but without the animations |
-| `--fps N` | animation frame rate (default 30) |
+| `--fps N` | play the animations at N frames per second (default: 30, the game's) |
 | `--root-motion clip` | (default) every clip starts at the model's own spot, keeping the movement within it |
 | `--root-motion world` | clips place the model where the game does: cutscenes often put it tens of units away |
 | `--root-motion none` | the root never moves: everything plays in place |

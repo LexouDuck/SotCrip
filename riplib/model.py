@@ -285,7 +285,9 @@ class Channel:
 
 
 class Animation:
-    """A clip. fps/frames are informative (extras), the keys' times say when things happen."""
+    """A clip. The keys' times say when things happen; fps/frames (written in the extras) say
+    that they are frames of the game, played at fps (None: the times are the game's own, in
+    seconds; set_fps leaves them alone)."""
 
     def __init__(self, name, channels=None, fps=None, frames=None, extras=None):
         self.name = name
@@ -301,6 +303,16 @@ class Animation:
     def is_texture_animation(self):
         """Only animates materials (scrolling textures, flipbooks, colour changes)."""
         return bool(self.channels) and all(c.on_material for c in self.channels)
+
+    def set_fps(self, fps):
+        """Play at fps frames per second: the keys' times are scaled by self.fps / fps. Does
+        nothing to a clip without fps (its timing isn't in frames)."""
+        if not fps or not self.fps or fps == self.fps:
+            return
+        k = float(self.fps) / float(fps)
+        for c in self.channels:
+            c.times = (c.times * k).astype(np.float32)      # not in place: channels may share arrays
+        self.fps = int(fps) if float(fps).is_integer() else float(fps)
 
 
 # --------------------------------------------------------------------------- model
@@ -320,6 +332,12 @@ class Model:
         self.root = self.add_node(name)
 
     # -- building
+    def set_fps(self, fps):
+        """--fps: play the animations timed in frames (those with an fps) at fps frames per
+        second. Those timed in seconds (fps None: millisecond timers...) keep their timing."""
+        for a in self.animations:
+            a.set_fps(fps)
+
     def add_node(self, name, parent=None, **kw):
         """A node under `parent` (default: the root node; -1: the scene root)."""
         if parent is None:

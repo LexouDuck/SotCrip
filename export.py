@@ -69,14 +69,18 @@ class Armature:
         return m
 
 
+FPS = 30            # the game's animation rate
+
+
 class Animation:
     """One clip: frame times (k,) in seconds, local bone rotations (k, n, 4) and the local
     translations (k, 3) of the bones it moves, {bone index: track} (the others keep the rest
-    pose's)."""
+    pose's); fps: the frame rate the times count in (None: they are in seconds)."""
 
-    def __init__(self, name, times, rotations, translations=None):
+    def __init__(self, name, times, rotations, translations=None, fps=None):
         self.name, self.times, self.rotations = name, times, rotations
         self.translations = translations or {}
+        self.fps = fps
 
 
 class Ripped:
@@ -163,14 +167,20 @@ def to_model(model):
             chans.append(rm.Channel(skin.joints[i], "rotation", anim.times, q))
             if i in anim.translations:
                 chans.append(rm.Channel(skin.joints[i], "translation", anim.times, anim.translations[i]))
-        out.animations.append(rm.Animation(anim.name, chans))
+        out.animations.append(rm.Animation(anim.name, chans, fps=anim.fps,
+                                           frames=len(anim.times) if anim.fps else None))
     return out
 
 
-def write_all(folder, model, embed_textures=False, formats=("gltf",), blend=None):
+def write_all(folder, model, embed_textures=False, formats=("gltf",), blend=None, adjust=None):
     """Write a Ripped in each format through riplib (blend: a riplib.blend.BlendJobs, for
-    the blend format, with blend.py as its hook); returns the riplib model written."""
+    the blend format, with blend.py as its hook; adjust(riplib model): applies the command
+    line's options, riplib.cli.adjust); returns the riplib model written."""
     out = to_model(model)
+    if adjust:
+        adjust(out)
+    rates = [a.fps for a in out.animations if a.fps]
     rexport.write_model(folder, out, formats, embed_textures=embed_textures, blend=blend,
-                        hook=os.path.join(os.path.dirname(os.path.abspath(__file__)), "blend.py"), fps=30)
+                        hook=os.path.join(os.path.dirname(os.path.abspath(__file__)), "blend.py"),
+                        fps=max(rates) if rates else FPS)
     return out
