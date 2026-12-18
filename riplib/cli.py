@@ -7,6 +7,7 @@ everywhere.
                   files) and its own kinds (e.g. "sample": a small zip for debugging)
   --formats LIST  the files to write for each model, comma-separated, from obj, dae, glb,
                   gltf, blend (default: gltf); --format is the same option
+  --list          list the models a rip would write (output name, internal name) and stop
 """
 import os
 
@@ -68,3 +69,9 @@ def formats(args):
     if bad:
         raise SystemExit(f"--formats: unknown {', '.join(bad)} (use: {', '.join(FORMATS)}, or none)")
     return [f for f in FORMATS if f in asked]
+
+
+def add_list(ap):
+    """--list."""
+    ap.add_argument("--list", action="store_true",
+                    help="list the models that would be ripped (output name, internal name), write nothing and stop")

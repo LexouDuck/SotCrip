@@ -6,7 +6,8 @@ written under, the game's internal name for it, and its numbers, under a header:
   characters/Solid Snake/sne_nude              s01a/4d5f.kmd              1204    5    21    37        0
 
 Warnings are printed as they come and collected; write_warnings() puts them in
-<out>/warnings.txt, and done() ends with the totals.
+<out>/warnings.txt, and done() ends with the totals. With --list, listed() prints a row for
+each model that would be written instead.
 """
 import os
 import time
@@ -66,6 +67,17 @@ class Log:
                          tex=stats.get("textures", 0), bones=stats.get("bones", 0),
                          anims=stats.get("animations", 0), tex_anims=stats.get("tex_anims", 0))
         self.out(row + (f"  {note}" if note else ""))
+
+    def listed(self, name, internal, note=""):
+        """One row of --list: a model that would be written."""
+        self.models += 1
+        if not self._header:
+            self.out(f"  {'model':<44} internal name")
+            self._header = True
+        self.out((f"  {name:<44} {internal or '-':<24}" + (f"  {note}" if note else "")).rstrip())
+
+    def listed_done(self, what="models"):
+        self.out(f"{self.models} {what} (--list: nothing written)")
 
     def write_warnings(self, folder):
         path = os.path.join(folder, "warnings.txt")

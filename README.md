@@ -118,16 +118,18 @@ Give the game's disc image (`.iso`, or `.bin`/`.cue`, `.bin.ecm`), or copy `NICO
 (for the European release also `XAB`, `XAC`, `XAD`, `XAE`, next to it).
 
 ```
-python sotcrip.py rip "Shadow of the Colossus (USA).iso" -o sotc_models
-python sotcrip.py rip NICO.DAT -o sotc_models
-python sotcrip.py rip NICO.DAT -o out --only knight_A,player_A*     # model names or wildcards
-python sotcrip.py rip NICO.DAT -o out --combine-maps
-python sotcrip.py rip NICO.DAT -o out --formats gltf,blend            # also .blend files
-python sotcrip.py list NICO.DAT --kind nmo                           # what is inside
-python sotcrip.py rip NICO.DAT -o out --dump sample                  # small extract for debugging (out/_dump/sample/)
+python sotcrip.py "Shadow of the Colossus (USA).iso" -o sotc_models
+python sotcrip.py NICO.DAT -o sotc_models
+python sotcrip.py NICO.DAT -o out --only knight_A,player_A*     # model names or wildcards
+python sotcrip.py NICO.DAT -o out --combine-maps
+python sotcrip.py NICO.DAT -o out --formats gltf,blend            # also .blend files
+python sotcrip.py NICO.DAT --list                               # what would be ripped
+python sotcrip.py NICO.DAT --list --kind nmo                    # what is inside
+python sotcrip.py NICO.DAT -o out --dump sample                 # small extract for debugging (out/_dump/sample/)
 ```
 
-The first run reads the whole archive once to index it (a minute or two) and caches the index in the
+(`sotcrip.py rip ...` and `sotcrip.py list ...`, the old commands, still work.) The first run
+reads the whole archive once to index it (a minute or two) and caches the index in the
 output folder.
 
 | option | |
@@ -140,6 +142,7 @@ output folder.
 | `--formats LIST` | what to write for each model, comma-separated: `gltf` (`.gltf` + `.bin`), `glb`, `dae`, `obj`, `blend` (see "Blender files"); `none` for the textures only. Default: `gltf` (`--format` is the same option) |
 | `--embed-textures` | also put the textures inside the `.bin` |
 | `--dump KINDS` | instead of ripping, write these (comma-separated) to `<out>/_dump/<kind>/` and stop: `files` (every named file of `NICO.DAT`, in folders by container), `sample` (`sotc_sample.zip`, a small zip of game files for debugging sotcrip; `--sample-models` and `--sample-max-mb` choose what goes in) |
+| `--list` | list the models that would be ripped (folder, `.nmo` file), write nothing and stop; with `--kind nmo,nto,...`, list the archive's files of those kinds instead |
 
 ## How it works
 

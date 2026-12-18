@@ -4,13 +4,15 @@ sotcrip: rips the 3D models of Shadow of the Colossus (PS2) from NICO.DAT into r
 folders, one per model, each holding the model as .gltf/.bin (or the --formats asked for: .glb,
 .dae, .obj/.mtl, .blend) with its textures as .png.
 
-    python sotcrip.py rip   NICO.DAT -o out            # everything
-    python sotcrip.py rip   NICO.DAT -o out --only knight_A,player_A_dummy
-    python sotcrip.py list  NICO.DAT                    # what is inside (names, kinds, sizes)
-    python sotcrip.py rip   NICO.DAT -o out --dump sample   # a small extract for debugging sotcrip
+    python sotcrip.py NICO.DAT -o out                    # everything
+    python sotcrip.py NICO.DAT -o out --only knight_A,player_A_dummy
+    python sotcrip.py NICO.DAT --list                    # what would be ripped
+    python sotcrip.py NICO.DAT --list --kind nmo,nto     # what is inside (names, kinds, sizes)
+    python sotcrip.py NICO.DAT -o out --dump sample      # a small extract for debugging sotcrip
 
-NICO.DAT can be given as the file or the folder holding it; the European release's extra parts
-(XAB, XAC, XAD, XAE) are picked up from the same folder.
+NICO.DAT can be given as the file or the folder holding it (the European release's extra parts,
+XAB, XAC, XAD, XAE, are picked up from the same folder), or as the game's disc image. The old
+"rip" and "list" commands still work ("sotcrip.py rip NICO.DAT ...").
 """
 import argparse
 import fnmatch
@@ -18,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 import traceback
 import zipfile
@@ -547,16 +550,25 @@ def unique_models(nd, only=None):
     return out
 
 
-def cmd_list(args):
-    nd = open_index(args.nicodat, args.cache)
-    kinds = Counter(e.kind for e in nd.entries)
-    print(f"{len(nd.entries)} named files: " + ", ".join(f"{k} {n}" for k, n in kinds.most_common()))
-    if nd.errors:
-        print(f"{len(nd.errors)} containers could not be read, e.g. {nd.errors[0]}")
+def list_models(args):
+    """--list: the models a rip would write (folder, .nmo file), or with --kind, the archive's
+    files of those kinds."""
+    nd = open_index(args.nicodat, args.cache or args.output)
     if args.kind:
+        kinds = Counter(e.kind for e in nd.entries)
+        print(f"{len(nd.entries)} named files: " + ", ".join(f"{k} {n}" for k, n in kinds.most_common()))
+        if nd.errors:
+            print(f"{len(nd.errors)} containers could not be read, e.g. {nd.errors[0]}")
         for e in nd.entries:
             if e.kind in args.kind.split(","):
                 print(f"{e.name}\t{e.container}\t{e.size}")
+        return
+    log = Log()
+    only = [s.strip() for s in args.only.split(",")] if args.only else None
+    for name, entries in unique_models(nd, only):
+        sname = export.safe_name(name)
+        log.listed(f"{folder_for(name) + '/' if not args.flat else ''}{sname}", entries[0].name)
+    log.listed_done()
 
 
 DUMPS = {"files": "every named file of NICO.DAT, in <container>/ folders",
@@ -582,6 +594,9 @@ def cmd_rip(args):
     dumps = cli.dump_kinds(args, DUMPS)
     if dumps:
         dump(args, dumps)
+        return
+    if args.list:
+        list_models(args)
         return
     log = args.log = Log()
     args.formats = cli.formats(args)
@@ -751,16 +766,15 @@ def dump_sample(args, output):
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ("rip", "list"):     # the old subcommands
+        if argv.pop(0) == "list":
+            argv.append("--list")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd", required=True)
-
-    def common(p):
-        p.add_argument("nicodat", help="NICO.DAT, the folder holding it, or the game's disc image "
-                                       "(.iso, .bin/.cue, .bin.ecm)")
-        p.add_argument("--cache", help="folder for the index cache (default: the output folder)")
-
-    p = sub.add_parser("rip", help="rip models")
-    common(p)
+    p = ap
+    p.add_argument("nicodat", help="NICO.DAT, the folder holding it, or the game's disc image "
+                                   "(.iso, .bin/.cue, .bin.ecm)")
+    p.add_argument("--cache", help="folder for the index cache (default: the output folder)")
     p.add_argument("-o", "--output", default="sotc_models")
     p.add_argument("--only", help="comma-separated model names or wildcards (knight_A,e5_*)")
     p.add_argument("--lod", type=int, default=0, help="level of detail to export (0 = most detailed)")
@@ -785,17 +799,10 @@ def main(argv=None):
     cli.add_dump(p, DUMPS)
     p.add_argument("--sample-models", help="with --dump sample: comma-separated model names/wildcards to include")
     p.add_argument("--sample-max-mb", type=int, default=60, help="with --dump sample: its size limit (default 60)")
-    p.set_defaults(func=cmd_rip)
-
-    p = sub.add_parser("list", help="list the archive's contents")
-    common(p)
-    p.add_argument("--kind", help="print the files of these kinds (nmo,nto,skb,...)")
-    p.set_defaults(func=cmd_list)
-
+    cli.add_list(p)
+    p.add_argument("--kind", help="with --list: list the archive's files of these kinds (nmo,nto,skb,...) instead")
     args = ap.parse_args(argv)
-    if args.cmd != "rip" and not args.cache:
-        args.cache = "."
-    args.func(args)
+    cmd_rip(args)
 
 
 if __name__ == "__main__":
