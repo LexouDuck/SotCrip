@@ -55,14 +55,14 @@ def open_game(path, tmpdir=None, log=print):
         raise SystemExit(f"error: {e}")
 
 
-def open_index(path, cache_dir=None, quiet=False):
+def open_index(path, cache_dir=None, quiet=False, tmpdir=None):
     t0 = time.time()
 
     def progress(i, n):
         if not quiet and (i % 200 == 0 or i == n):
             print(f"\r  indexing NICO.DAT: {i}/{n} containers", end="", flush=True)
 
-    arch = open_game(path)
+    arch = open_game(path, tmpdir)
     size = arch.size
     cache = None
     if cache_dir:
@@ -553,7 +553,7 @@ def unique_models(nd, only=None):
 def list_models(args):
     """--list: the models a rip would write (folder, .nmo file), or with --kind, the archive's
     files of those kinds."""
-    nd = open_index(args.nicodat, args.cache or args.output)
+    nd = open_index(args.nicodat, args.cache or args.output, tmpdir=args.tmp)
     if args.kind:
         kinds = Counter(e.kind for e in nd.entries)
         print(f"{len(nd.entries)} named files: " + ", ".join(f"{k} {n}" for k, n in kinds.most_common()))
@@ -562,6 +562,7 @@ def list_models(args):
         for e in nd.entries:
             if e.kind in args.kind.split(","):
                 print(f"{e.name}\t{e.container}\t{e.size}")
+        nd.close()
         return
     log = Log(verbose=args.verbose)
     only = [s.strip() for s in args.only.split(",")] if args.only else None
@@ -569,6 +570,7 @@ def list_models(args):
         sname = export.safe_name(name)
         log.listed(f"{folder_for(name) + '/' if not args.flat else ''}{sname}", entries[0].name)
     log.listed_done()
+    nd.close()
 
 
 DUMPS = {"files": "every named file of NICO.DAT, in <container>/ folders",
@@ -577,7 +579,7 @@ DUMPS = {"files": "every named file of NICO.DAT, in <container>/ folders",
 
 def dump(args, dumps):
     if "files" in dumps:
-        nd = open_index(args.nicodat, args.cache or args.output)
+        nd = open_index(args.nicodat, args.cache or args.output, tmpdir=args.tmp)
         dest = cli.dump_folder(args.output, "files")
         for e in nd.entries:
             target = os.path.join(dest, *e.container.split("/"), *e.name.replace("\\", "/").split("/"))
@@ -600,8 +602,8 @@ def cmd_rip(args):
         return
     log = args.log = Log(verbose=args.verbose)
     args.formats = cli.formats(args)
-    args.blends = BlendJobs(args.blender, log=log.info)
-    nd = open_index(args.nicodat, args.cache or args.output)
+    args.blends = BlendJobs(args.blender, args.tmp, log.info)
+    nd = open_index(args.nicodat, args.cache or args.output, tmpdir=args.tmp)
     lib = Library(nd)
     skels = Skeletons(nd)
     anims = Animations(nd, skels.keys, args.fps) if args.anims != "none" else None
@@ -660,6 +662,7 @@ def cmd_rip(args):
     log.warnings += [f"skeleton {k}: {n}x" for k, n in skels.failed.most_common()]
     log.warnings += [f"animation {k}: {n}x" for k, n in (anims.failed.most_common() if anims else [])]
     log.warnings += [f"container {line}" for line in nd.errors]
+    nd.close()
     log.done(args.output)
 
 
@@ -690,15 +693,16 @@ def dump_sample(args, output):
     (with its first bytes), a few models of each kind and the textures, skeletons and
     animations that go with them."""
     try:
-        nd = open_index(args.nicodat, args.cache)
+        nd = open_index(args.nicodat, args.cache, tmpdir=args.tmp)
     except Exception as ex:
         # the archive itself did not parse: send its start so the header can be looked at
-        arch = open_game(args.nicodat)
+        arch = open_game(args.nicodat, args.tmp)
         with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as out:
             out.writestr("start_of_nicodat.bin", arch.read(0, min(arch.size, 8 << 20)))
             out.writestr("error.txt", f"{type(ex).__name__}: {ex}\n{traceback.format_exc()}\n"
                          f"parts: {arch.paths} sizes: {arch.sizes}\n")
         print(f"  NICO.DAT did not parse ({ex}); wrote its first 8 MB to {output} instead")
+        arch.close()
         return
     budget = args.sample_max_mb << 20
     out = zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED)
@@ -760,6 +764,7 @@ def dump_sample(args, output):
             out.writestr(f"raw/{r.name}.bin", nd.archive.read(r.sector * nicodat.SECTOR, n))
             used += n
     out.close()
+    nd.close()
     print(f"  wrote {output} ({os.path.getsize(output) >> 20} MB, {len(added)} files)")
 
 
@@ -793,6 +798,7 @@ def main(argv=None):
     p.add_argument("--embed-textures", action="store_true", help="put the textures inside the .bin too")
     cli.add_formats(p)
     cli.add_blender(p, "or Blender's bpy module in this Python")
+    cli.add_tmp(p)
     cli.add_dump(p, DUMPS)
     p.add_argument("--sample-models", help="with --dump sample: comma-separated model names/wildcards to include")
     p.add_argument("--sample-max-mb", type=int, default=60, help="with --dump sample: its size limit (default 60)")

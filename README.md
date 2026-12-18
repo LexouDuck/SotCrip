@@ -141,6 +141,7 @@ output folder.
 | `--no-vertex-colors` | leave out the vertex colours (the terrain's baked lighting) |
 | `--formats LIST` | what to write for each model, comma-separated: `gltf` (`.gltf` + `.bin`), `glb`, `dae`, `obj`, `blend` (see "Blender files"); `none` for the textures only. Default: `gltf` (`--format` is the same option) |
 | `--blender PATH` | the Blender program that makes the `.blend` files of `--formats blend` (default: `$BLENDER`, `blender` on the PATH, or the usual install folders) |
+| `--tmp DIR` | folder for temporary files (decoded `.ecm` disc images, Blender's job lists...; default: the system's temporary folder) |
 | `--embed-textures` | also put the textures inside the `.bin` |
 | `--dump KINDS` | instead of ripping, write these (comma-separated) to `<out>/_dump/<kind>/` and stop: `files` (every named file of `NICO.DAT`, in folders by container), `sample` (`sotc_sample.zip`, a small zip of game files for debugging sotcrip; `--sample-models` and `--sample-max-mb` choose what goes in) |
 | `--list` | list the models that would be ripped (folder, `.nmo` file), write nothing and stop; with `--kind nmo,nto,...`, list the archive's files of those kinds instead |

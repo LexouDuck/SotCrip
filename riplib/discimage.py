@@ -334,6 +334,8 @@ def open_image(path, tmpdir=None, log=print):
         is_ecm = f.read(4) == ecm.MAGIC
     temp = None
     if is_ecm:
+        if tmpdir:
+            os.makedirs(tmpdir, exist_ok=True)
         temp = tempfile.mkdtemp(prefix="riplib_", dir=tmpdir)
         try:
             src = decode_ecm(src, temp, log)

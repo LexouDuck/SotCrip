@@ -10,8 +10,10 @@ everywhere.
   --list          list the models a rip would write (output name, internal name) and stop
   -v, --verbose   print more: what is being done, details, a traceback for each failure
   --blender PATH  the Blender program that makes the .blend files (--formats blend)
+  --tmp DIR       where temporary files go (decoded .ecm images...; default: the system's)
 """
 import os
+import tempfile
 
 FORMATS = ("gltf", "glb", "dae", "obj", "blend")
 
@@ -90,3 +92,17 @@ def add_blender(ap, note=""):
     ap.add_argument("--blender", metavar="PATH",
                     help="the Blender program that makes the .blend files of --formats blend (default: $BLENDER, "
                          "blender on the PATH, or the usual install folders)" + (f"; {note}" if note else ""))
+
+
+def add_tmp(ap, note="decoded .ecm disc images, Blender's job lists...", aliases=()):
+    """--tmp DIR."""
+    ap.add_argument("--tmp", *aliases, metavar="DIR", dest="tmp",
+                    help=f"folder for temporary files ({note}; default: the system's temporary folder)")
+
+
+def tempdir(args, prefix="rip_"):
+    """A temporary folder inside --tmp (or the system's), removed when the with-block ends."""
+    tmp = getattr(args, "tmp", None)
+    if tmp:
+        os.makedirs(tmp, exist_ok=True)
+    return tempfile.TemporaryDirectory(prefix=prefix, dir=tmp)
