@@ -22,7 +22,7 @@ Layout (all little-endian; sector numbers count 2048-byte sectors from the start
                 path, padding, data; or the compact form (u32, u32 path size), path, u32 size, data
 
 The European release splits the archive in five parts (NICO.DAT, XAB, XAC, XAD, XAE) that form one
-continuous stream; they are found automatically next to NICO.DAT.
+continuous stream; they are found automatically next to NICO.DAT, or on the disc image.
 
 The bundle layouts were worked out by the SOTC-Translate-PS2-PS3 project (tools_ps2/sotc_nico.py),
 which rebuilds the whole archive byte for byte from them. This is an independent reader that only
@@ -32,6 +32,8 @@ import bisect
 import os
 import struct
 from collections import namedtuple
+
+from riplib import discimage
 
 SECTOR = 2048
 PART_NAMES = ("nico.dat", "xab", "xac", "xad", "xae")
@@ -47,10 +49,16 @@ class FormatError(ValueError):
 
 
 class Archive:
-    """The archive stream (one or several files, read as one)."""
+    """The archive stream (one or several files, read as one): NICO.DAT and its parts, from a
+    folder or from the game's disc image (.iso, or .bin/.cue/.ecm; read through
+    riplib.discimage)."""
 
-    def __init__(self, path):
+    def __init__(self, path, tmpdir=None, log=print):
         path = os.fspath(path)
+        self.disc = None
+        if os.path.isfile(path) and discimage.is_disc_image(path):
+            self._open_disc(path, tmpdir, log)
+            return
         if os.path.isdir(path):
             found = {f.lower().rstrip("."): os.path.join(path, f) for f in os.listdir(path)}
             if "nico.dat" not in found:
@@ -65,15 +73,41 @@ class Archive:
                     break
                 self.paths.append(siblings[p])
         self.sizes = [os.path.getsize(p) for p in self.paths]
+        self._index()
+        self.files = [open(p, "rb") for p in self.paths]
+
+    def _open_disc(self, path, tmpdir, log):
+        disc = discimage.open_image(path, tmpdir, log)
+        files = disc.files()
+        by_name = {}
+        for p in files:
+            by_name.setdefault(p.rsplit("/", 1)[-1].lower().rstrip("."), p)
+        if "nico.dat" not in by_name:
+            disc.close()
+            raise FileNotFoundError(f"no NICO.DAT on {path} - is it Shadow of the Colossus?")
+        parts = [by_name["nico.dat"]]
+        for p in PART_NAMES[1:]:
+            if p not in by_name:
+                break
+            parts.append(by_name[p])
+        self.disc = disc
+        self.paths = [f"{os.path.basename(path)}:{p}" for p in parts]
+        self.sizes = [files[p][1] for p in parts]
+        self._index()
+        self.files = [disc.open_file(p) for p in parts]
+
+    def _index(self):
         self.starts = [0]
         for s in self.sizes:
             self.starts.append(self.starts[-1] + s)
         self.size = self.starts[-1]
-        self.files = [open(p, "rb") for p in self.paths]
 
     def close(self):
         for f in self.files:
             f.close()
+        if self.disc is not None:
+            self.disc.close()
+            self.disc = None
 
     def __enter__(self):
         return self
@@ -406,7 +440,7 @@ class NicoDat:
     """Opens NICO.DAT (and its parts), reads its header and indexes every named file."""
 
     def __init__(self, path, progress=None):
-        self.archive = Archive(path)
+        self.archive = path if isinstance(path, Archive) else Archive(path)
         self.header = read_header(self.archive)
         self.entries = []
         self.errors = []

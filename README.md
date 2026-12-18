@@ -112,9 +112,11 @@ pip install numpy pillow
 
 ## Usage
 
-Copy `NICO.DAT` off the disc (for the European release also `XAB`, `XAC`, `XAD`, `XAE`, next to it).
+Give the game's disc image (`.iso`, or `.bin`/`.cue`, `.bin.ecm`), or copy `NICO.DAT` off the disc
+(for the European release also `XAB`, `XAC`, `XAD`, `XAE`, next to it).
 
 ```
+python sotcrip.py rip "Shadow of the Colossus (USA).iso" -o sotc_models
 python sotcrip.py rip NICO.DAT -o sotc_models
 python sotcrip.py rip NICO.DAT -o out --only knight_A,player_A*     # model names or wildcards
 python sotcrip.py rip NICO.DAT -o out --combine-maps
@@ -148,6 +150,7 @@ output folder.
 | `anb.py` | `ANB` animations: per-bone rotation tracks in their five packings, and the root track |
 | `blend.py` | the `.blend` files: Blender imports the glTF, materials are rebuilt as shader nodes |
 | `export.py` | glTF, COLLADA and OBJ writers (from CvSotNrip) |
+| `riplib/` | code shared by every *rip script (FF8rip, FF9rip, FFTrip, CvSotNrip, MGSrip, MPHDSrip, SotCrip, SC2rip; the same files in each): `discimage.py` + `ecm.py` read disc images (`.iso`/`.cue`/`.bin`/`.bin.ecm`), `ndsrom.py` DS ROMs |
 | `tools/make_synthetic.py` | builds a fake `NICO.DAT` for testing |
 
 ## Credits

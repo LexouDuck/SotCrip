@@ -35,11 +35,21 @@ from nmo import NmoError, parse_nmo
 from nto import NtoError, decode_nto_file
 from skb import SkbError, parse_skb
 from anb import AnbError, parse_anb
+from riplib import discimage
 
 VERSION = "0.1"
 
 # ----------------------------------------------------------------------------------------------
 # Index (cached: building it reads the whole archive once)
+
+
+def open_game(path, tmpdir=None, log=print):
+    """The archive stream of NICO.DAT (and its parts) from the file, the folder holding it or
+    the game's disc image (.iso, .bin/.cue, .ecm; through riplib.discimage)."""
+    try:
+        return nicodat.Archive(path, tmpdir, log)
+    except (OSError, discimage.DiscError) as e:
+        raise SystemExit(f"error: {e}")
 
 
 def open_index(path, cache_dir=None, quiet=False):
@@ -49,25 +59,23 @@ def open_index(path, cache_dir=None, quiet=False):
         if not quiet and (i % 200 == 0 or i == n):
             print(f"\r  indexing NICO.DAT: {i}/{n} containers", end="", flush=True)
 
-    arch = nicodat.Archive(path)
+    arch = open_game(path)
     size = arch.size
-    arch.close()
     cache = None
     if cache_dir:
         os.makedirs(cache_dir, exist_ok=True)
         cache = os.path.join(cache_dir, f".sotcrip_index_{size}.json")
         if os.path.exists(cache):
-            nd = NicoDat.__new__(NicoDat)
-            nd.archive = nicodat.Archive(path)
-            nd.header = nicodat.read_header(nd.archive)
             with open(cache, encoding="utf-8") as f:
                 js = json.load(f)
             if js.get("version") == VERSION and js.get("size") == size:
+                nd = NicoDat.__new__(NicoDat)
+                nd.archive = arch
+                nd.header = nicodat.read_header(arch)
                 nd.entries = [Entry(*e) for e in js["entries"]]
                 nd.errors = js["errors"]
                 return nd
-            nd.close()
-    nd = NicoDat(path, progress)
+    nd = NicoDat(arch, progress)
     if not quiet:
         print(f"\r  indexed {len(nd.entries)} files in {time.time() - t0:.0f} s" + " " * 20)
     if cache:
@@ -707,7 +715,7 @@ def cmd_sample(args):
         nd = open_index(args.nicodat, args.cache)
     except Exception as ex:
         # the archive itself did not parse: send its start so the header can be looked at
-        arch = nicodat.Archive(args.nicodat)
+        arch = open_game(args.nicodat)
         with zipfile.ZipFile(args.output, "w", zipfile.ZIP_DEFLATED) as out:
             out.writestr("start_of_nicodat.bin", arch.read(0, min(arch.size, 8 << 20)))
             out.writestr("error.txt", f"{type(ex).__name__}: {ex}\n{traceback.format_exc()}\n"
@@ -782,7 +790,8 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def common(p):
-        p.add_argument("nicodat", help="NICO.DAT (or the folder holding it)")
+        p.add_argument("nicodat", help="NICO.DAT, the folder holding it, or the game's disc image "
+                                       "(.iso, .bin/.cue, .bin.ecm)")
         p.add_argument("--cache", help="folder for the index cache (default: the output folder)")
 
     p = sub.add_parser("rip", help="rip models")
