@@ -12,8 +12,9 @@ everywhere.
   --blender PATH  the Blender program that makes the .blend files (--formats blend)
   --tmp DIR       where temporary files go (decoded .ecm images...; default: the system's)
   --fps N         play the animations at N frames per second (default: the game's rate)
+  --no-bones      no skeletons: skinned meshes frozen in their rest pose, without joints
 
-adjust(args, model) applies the options that change a riplib Model (--fps...) to it, once,
+adjust(args, model) applies the options that change a riplib Model (--fps, --no-bones...) to it, once,
 before it is written.
 """
 import os
@@ -119,8 +120,18 @@ def add_fps(ap, default, note=""):
                          + (f"; {note}" if note else ""))
 
 
+def add_no_bones(ap, note=""):
+    """--no-bones."""
+    ap.add_argument("--no-bones", action="store_true",
+                    help="no skeletons: skinned meshes are written frozen in their rest pose, without "
+                         "joints or the animations that move them" + (f" ({note})" if note else ""))
+
+
 def adjust(args, model):
-    """Apply the options that change a riplib Model to it: --fps. Returns the model."""
+    """Apply the options that change a riplib Model to it: --no-bones, --fps. Returns the
+    model."""
+    if getattr(args, "no_bones", False):
+        model.remove_bones()
     if getattr(args, "fps", 0):
         model.set_fps(args.fps)
     return model

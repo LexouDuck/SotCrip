@@ -629,7 +629,7 @@ def cmd_rip(args):
         try:
             skel = None
             top = max_skin_bone(m, args.lod)
-            if top >= 0 and not args.no_rig:
+            if top >= 0 and not args.no_bones:
                 skel = skels.find(name, e.container, top)
             clips = anims.clips(skel, not args.no_mirror) if skel is not None and anims else []
             rip = build_ripped(sname, [(m, e.container, e.offset)], lib, args,
@@ -790,7 +790,7 @@ def main(argv=None):
     p.add_argument("--keep-hidden", action="store_true", help="keep surfaces the game never draws")
     p.add_argument("--no-mirror", action="store_true", help="keep the game's left-handed coordinates")
     p.add_argument("--no-vertex-colors", action="store_true")
-    p.add_argument("--no-rig", action="store_true", help="no skeletons: plain meshes in their rest pose")
+    cli.add_no_bones(p)
     p.add_argument("--anims", choices=("all", "none"), default="all",
                    help="put every animation of a rigged model's skeleton in its glTF (default), or none")
     cli.add_fps(p, "30, the game's")

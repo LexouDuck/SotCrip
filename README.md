@@ -87,7 +87,7 @@ whole set of clips.
 
 | option | |
 |---|---|
-| `--no-rig` | plain meshes in their rest pose |
+| `--no-bones` | no skeletons: plain meshes in their rest pose, without animations |
 | `--anims none` | rigged, but without the animations |
 | `--fps N` | play the animations at N frames per second (default: 30, the game's) |
 | `--root-motion clip` | (default) every clip starts at the model's own spot, keeping the movement within it |

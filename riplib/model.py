@@ -338,6 +338,70 @@ class Model:
         for a in self.animations:
             a.set_fps(fps)
 
+    def remove_bones(self):
+        """--no-bones: skinned meshes become plain meshes, frozen in the rest pose, and the
+        joints go with the animation channels that move them (a joint stays, as a plain
+        node, where a mesh or another node hangs from it)."""
+        world = self.world_matrices()
+        joints = set()
+        for i, n in enumerate(self.nodes):
+            if n.skin is None:
+                continue
+            skin = n.skin
+            joints.update(skin.joints)
+            if n.mesh is not None:
+                mats = np.array([world[j] for j in skin.joints]) @ self.inverse_bind(skin)    # (J, 4, 4)
+                back = np.linalg.inv(world[i])          # into the (now applying) node's space
+                for p in n.mesh.prims:
+                    if not p.skinned:
+                        continue
+                    w = p.weights / np.maximum(p.weights.sum(1, keepdims=True), 1e-9)
+                    m = back @ np.einsum("nk,nkab->nab", w, mats[np.clip(p.joints, 0, len(mats) - 1)])
+                    lin = m[:, :3, :3]
+                    p.pos = (np.einsum("nab,nb->na", lin, p.pos) + m[:, :3, 3]).astype(np.float32)
+                    if p.nrm is not None:
+                        nrm = np.einsum("nab,nb->na", np.linalg.inv(lin).transpose(0, 2, 1), p.nrm)
+                        p.nrm = (nrm / np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)).astype(np.float32)
+                    p.targets = [np.einsum("nab,nb->na", lin, t).astype(np.float32) for t in p.targets]
+                    p.joints = p.weights = None
+            n.skin = None
+        for a in self.animations:
+            a.channels = [c for c in a.channels if c.on_material or c.target not in joints]
+        self.animations = [a for a in self.animations if a.channels]
+        # drop the joints from which nothing but joints hang
+        keep = [True] * len(self.nodes)
+        for i in sorted(range(len(self.nodes)), key=lambda i: -self.depth(i)):
+            if i in joints and self.nodes[i].mesh is None and not any(keep[c] for c in self.children(i)):
+                keep[i] = False
+        self.keep_nodes(keep)
+
+    def keep_nodes(self, keep):
+        """Remove the nodes with keep[i] False (none of their children may stay), renumbering
+        the others everywhere."""
+        new = {}
+        for i, k in enumerate(keep):
+            if k:
+                new[i] = len(new)
+        if len(new) == len(self.nodes):
+            return
+        self.nodes = [n for i, n in enumerate(self.nodes) if keep[i]]
+        for n in self.nodes:
+            n.parent = new[n.parent] if n.parent >= 0 else -1
+        for s in self.skins():
+            s.joints = [new[j] for j in s.joints]
+            s.skeleton = new.get(s.skeleton) if s.skeleton is not None else None
+        for a in self.animations:
+            for c in a.channels:
+                if not c.on_material:
+                    c.target = new[c.target]
+        self.root = new.get(self.root, 0)
+
+    def depth(self, i):
+        d = 0
+        while self.nodes[i].parent >= 0 and d <= len(self.nodes):
+            i, d = self.nodes[i].parent, d + 1
+        return d
+
     def add_node(self, name, parent=None, **kw):
         """A node under `parent` (default: the root node; -1: the scene root)."""
         if parent is None:
