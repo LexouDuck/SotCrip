@@ -792,7 +792,7 @@ def main(argv=None):
                         "game puts it (cutscenes far away); none: everything in place")
     p.add_argument("--embed-textures", action="store_true", help="put the textures inside the .bin too")
     cli.add_formats(p)
-    p.add_argument("--blender", help="the Blender program to use for --formats blend (default: on the PATH)")
+    cli.add_blender(p, "or Blender's bpy module in this Python")
     cli.add_dump(p, DUMPS)
     p.add_argument("--sample-models", help="with --dump sample: comma-separated model names/wildcards to include")
     p.add_argument("--sample-max-mb", type=int, default=60, help="with --dump sample: its size limit (default 60)")

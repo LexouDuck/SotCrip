@@ -9,6 +9,7 @@ everywhere.
                   gltf, blend (default: gltf); --format is the same option
   --list          list the models a rip would write (output name, internal name) and stop
   -v, --verbose   print more: what is being done, details, a traceback for each failure
+  --blender PATH  the Blender program that makes the .blend files (--formats blend)
 """
 import os
 
@@ -82,3 +83,10 @@ def add_verbose(ap):
     """-v / --verbose."""
     ap.add_argument("-v", "--verbose", action="store_true",
                     help="print more: what is being done, details, and a traceback for each model that fails")
+
+
+def add_blender(ap, note=""):
+    """--blender PATH."""
+    ap.add_argument("--blender", metavar="PATH",
+                    help="the Blender program that makes the .blend files of --formats blend (default: $BLENDER, "
+                         "blender on the PATH, or the usual install folders)" + (f"; {note}" if note else ""))
