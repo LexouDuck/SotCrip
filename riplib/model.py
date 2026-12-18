@@ -345,6 +345,13 @@ class Model:
             a.channels = [c for c in a.channels if c.on_material]
         self.animations = [a for a in self.animations if a.channels]
 
+    def remove_texture_animations(self):
+        """--no-tex-anims: what clips do to materials (scrolling UVs, flipbooks, colour
+        changes) goes; the clips left with nothing go too."""
+        for a in self.animations:
+            a.channels = [c for c in a.channels if not c.on_material]
+        self.animations = [a for a in self.animations if a.channels]
+
     def remove_bones(self):
         """--no-bones: skinned meshes become plain meshes, frozen in the rest pose, and the
         joints go with the animation channels that move them (a joint stays, as a plain

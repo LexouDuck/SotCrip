@@ -14,8 +14,9 @@ everywhere.
   --fps N         play the animations at N frames per second (default: the game's rate)
   --no-bones      no skeletons: skinned meshes frozen in their rest pose, without joints
   --no-anims      no animations of the models (skeletons, morphs, parts); texture ones stay
+  --no-tex-anims  no texture animations (scrolling UVs, flipbooks, colour changes, their frames)
 
-adjust(args, model) applies the options that change a riplib Model (--fps, --no-bones, --no-anims...) to it, once,
+adjust(args, model) applies the options that change a riplib Model (--fps, --no-bones, --no-anims, --no-tex-anims...) to it, once,
 before it is written.
 """
 import os
@@ -135,13 +136,22 @@ def add_no_anims(ap, note=""):
                          "animations stay" + (f"; {note}" if note else ""))
 
 
+def add_no_tex_anims(ap, note=""):
+    """--no-tex-anims."""
+    ap.add_argument("--no-tex-anims", action="store_true",
+                    help="no texture animations (scrolling or flipping textures, colour changes): not in "
+                         "the model files, and no PNGs of their frames" + (f"; {note}" if note else ""))
+
+
 def adjust(args, model):
-    """Apply the options that change a riplib Model to it: --no-bones, --no-anims, --fps.
-    Returns the model."""
+    """Apply the options that change a riplib Model to it: --no-bones, --no-anims,
+    --no-tex-anims, --fps. Returns the model."""
     if getattr(args, "no_bones", False):
         model.remove_bones()
     if getattr(args, "no_anims", False):
         model.remove_animations()
+    if getattr(args, "no_tex_anims", False):
+        model.remove_texture_animations()
     if getattr(args, "fps", 0):
         model.set_fps(args.fps)
     return model
