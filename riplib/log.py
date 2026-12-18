@@ -11,6 +11,7 @@ each model that would be written instead.
 """
 import os
 import time
+import traceback
 
 ROW = "  {name:<44} {internal:<24} {polys:>6} {tex:>4} {bones:>5} {anims:>5} {tex_anims:>8}"
 
@@ -42,11 +43,14 @@ class Log:
             self.out("  warning: " + msg)
 
     def fail(self, name, err):
-        """A model that could not be written: counted, and kept with the warnings."""
+        """A model that could not be written: counted, and kept with the warnings (with -v, its
+        traceback is printed too)."""
         self.failed += 1
         msg = f"{name}: FAILED ({type(err).__name__}: {err})" if isinstance(err, BaseException) else f"{name}: FAILED ({err})"
         self.warnings.append(msg)
         self.out("  " + msg)
+        if self.verbose and isinstance(err, BaseException):
+            self.out("".join(traceback.format_exception(type(err), err, err.__traceback__)).rstrip())
 
     def header(self):
         if not self._header and not self.quiet:

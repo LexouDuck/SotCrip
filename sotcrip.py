@@ -563,7 +563,7 @@ def list_models(args):
             if e.kind in args.kind.split(","):
                 print(f"{e.name}\t{e.container}\t{e.size}")
         return
-    log = Log()
+    log = Log(verbose=args.verbose)
     only = [s.strip() for s in args.only.split(",")] if args.only else None
     for name, entries in unique_models(nd, only):
         sname = export.safe_name(name)
@@ -598,7 +598,7 @@ def cmd_rip(args):
     if args.list:
         list_models(args)
         return
-    log = args.log = Log()
+    log = args.log = Log(verbose=args.verbose)
     args.formats = cli.formats(args)
     args.blends = BlendJobs(args.blender, log=log.info)
     nd = open_index(args.nicodat, args.cache or args.output)
@@ -647,8 +647,6 @@ def cmd_rip(args):
                              "; ".join(m.warnings[:3])])
         except Exception as ex:      # keep going: one bad model must not stop the batch
             log.fail(f"{name} ({e.container})", ex)
-            if args.debug:
-                traceback.print_exc()
     if args.combine_maps:
         combine_maps(args, map_parts, lib, manifest, errors)
     errors += args.blends.run()
@@ -795,11 +793,11 @@ def main(argv=None):
     p.add_argument("--embed-textures", action="store_true", help="put the textures inside the .bin too")
     cli.add_formats(p)
     p.add_argument("--blender", help="the Blender program to use for --formats blend (default: on the PATH)")
-    p.add_argument("--debug", action="store_true")
     cli.add_dump(p, DUMPS)
     p.add_argument("--sample-models", help="with --dump sample: comma-separated model names/wildcards to include")
     p.add_argument("--sample-max-mb", type=int, default=60, help="with --dump sample: its size limit (default 60)")
     cli.add_list(p)
+    cli.add_verbose(p)
     p.add_argument("--kind", help="with --list: list the archive's files of these kinds (nmo,nto,skb,...) instead")
     args = ap.parse_args(argv)
     cmd_rip(args)

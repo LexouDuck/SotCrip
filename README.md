@@ -143,6 +143,7 @@ output folder.
 | `--embed-textures` | also put the textures inside the `.bin` |
 | `--dump KINDS` | instead of ripping, write these (comma-separated) to `<out>/_dump/<kind>/` and stop: `files` (every named file of `NICO.DAT`, in folders by container), `sample` (`sotc_sample.zip`, a small zip of game files for debugging sotcrip; `--sample-models` and `--sample-max-mb` choose what goes in) |
 | `--list` | list the models that would be ripped (folder, `.nmo` file), write nothing and stop; with `--kind nmo,nto,...`, list the archive's files of those kinds instead |
+| `-v`, `--verbose` | print more: what is being done, details, and a traceback for each model that fails |
 
 ## How it works
 

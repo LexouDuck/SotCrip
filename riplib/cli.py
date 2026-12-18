@@ -8,6 +8,7 @@ everywhere.
   --formats LIST  the files to write for each model, comma-separated, from obj, dae, glb,
                   gltf, blend (default: gltf); --format is the same option
   --list          list the models a rip would write (output name, internal name) and stop
+  -v, --verbose   print more: what is being done, details, a traceback for each failure
 """
 import os
 
@@ -75,3 +76,9 @@ def add_list(ap):
     """--list."""
     ap.add_argument("--list", action="store_true",
                     help="list the models that would be ripped (output name, internal name), write nothing and stop")
+
+
+def add_verbose(ap):
+    """-v / --verbose."""
+    ap.add_argument("-v", "--verbose", action="store_true",
+                    help="print more: what is being done, details, and a traceback for each model that fails")
