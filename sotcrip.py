@@ -36,6 +36,7 @@ from nto import NtoError, decode_nto_file
 from skb import SkbError, parse_skb
 from anb import AnbError, parse_anb
 from riplib import discimage
+from riplib.log import Log
 
 VERSION = "0.1"
 
@@ -560,27 +561,27 @@ def cmd_list(args):
 
 
 def cmd_rip(args):
+    log = args.log = Log()
     nd = open_index(args.nicodat, args.cache or args.output)
     lib = Library(nd)
     skels = Skeletons(nd)
     anims = Animations(nd, skels.keys, args.fps) if args.anims != "none" else None
     only = [s.strip() for s in args.only.split(",")] if args.only else None
-    print("  finding the distinct models...")
+    log.info("  finding the distinct models...")
     models = unique_models(nd, only)
-    print(f"  {len(models)} models to rip")
+    log.info(f"  {len(models)} models to rip")
     os.makedirs(args.output, exist_ok=True)
     manifest = []
     errors = []
     written = []
     map_parts = defaultdict(list)
-    t0 = time.time()
-    for i, (name, entries) in enumerate(models):
+    for name, entries in models:
         e = entries[0]
         sname = export.safe_name(name)
         try:
             m = parse_nmo(nd.read(e), name)
         except (NmoError, ValueError, IndexError) as ex:
-            errors.append(f"{name}\t{e.container}\t{ex}")
+            log.warn(f"{name} ({e.container}): {ex}")
             continue
         cell = map_cell(name)
         if cell and args.combine_maps:
@@ -596,23 +597,21 @@ def cmd_rip(args):
                                animations=clips)
             v, t = rip.counts()
             if t == 0:
-                errors.append(f"{name}\t{e.container}\tno triangles at LOD {args.lod}")
+                log.warn(f"{name} ({e.container}): no triangles at LOD {args.lod}")
                 continue
             folder = os.path.join(args.output, folder_for(name) if not args.flat else "", sname)
-            export.write_all(folder, rip, args.embed_textures, formats(args))
+            model = export.write_all(folder, rip, args.embed_textures, formats(args))
             written.append(os.path.join(folder, f"{sname}.gltf"))
+            log.model(os.path.relpath(folder, args.output).replace(os.sep, "/"), e.name, model)
             missing = sum(1 for k in rip.materials.values() if k["texture"] is None)
             manifest.append([os.path.relpath(folder, args.output), name, e.container, str(len(entries)),
                              str(v), str(t), str(len(rip.textures())), str(missing),
                              f"{m.lod_count}", skel.name if skel else "", str(len(clips)),
                              "; ".join(m.warnings[:3])])
         except Exception as ex:      # keep going: one bad model must not stop the batch
-            errors.append(f"{name}\t{e.container}\t{type(ex).__name__}: {ex}")
+            log.fail(f"{name} ({e.container})", ex)
             if args.debug:
                 traceback.print_exc()
-        if (i + 1) % 25 == 0 or i + 1 == len(models):
-            print(f"\r  {i + 1}/{len(models)} models, {time.time() - t0:.0f} s", end="", flush=True)
-    print()
     if args.combine_maps:
         combine_maps(args, map_parts, lib, manifest, errors, written)
     if args.blend:
@@ -626,19 +625,13 @@ def cmd_rip(args):
         f.write("folder\tname\tcontainer\tcopies\tvertices\ttriangles\ttextures\tuntextured_materials\tlod_count\tskeleton\tanimations\tnotes\n")
         for row in manifest:
             f.write("\t".join(row) + "\n")
-    with open(os.path.join(args.output, "errors.txt"), "w", encoding="utf-8", newline="\n") as f:
-        for line in errors:
-            f.write(line + "\n")
-        for k, n in lib.failed.most_common():
-            f.write(f"texture\t{k}\t{n}x\n")
-        for k, n in skels.failed.most_common():
-            f.write(f"skeleton\t{k}\t{n}x\n")
-        for k, n in (anims.failed.most_common() if anims else []):
-            f.write(f"animation\t{k}\t{n}x\n")
-        for line in nd.errors:
-            f.write(f"container\t{line}\n")
-    print(f"  wrote {len(manifest)} models to {args.output} "
-          f"({len(errors)} skipped, {sum(lib.failed.values())} texture problems: see errors.txt)")
+    # problems met along the way, counted rather than printed one by one
+    log.warnings += errors
+    log.warnings += [f"texture {k}: {n}x" for k, n in lib.failed.most_common()]
+    log.warnings += [f"skeleton {k}: {n}x" for k, n in skels.failed.most_common()]
+    log.warnings += [f"animation {k}: {n}x" for k, n in (anims.failed.most_common() if anims else [])]
+    log.warnings += [f"container {line}" for line in nd.errors]
+    log.done(args.output)
 
 
 def formats(args):
@@ -695,7 +688,8 @@ def combine_maps(args, map_parts, lib, manifest, errors, written):
         rip = build_ripped(name, [(m, e.container, e.offset) for m, e in parts], lib, args,
                            comment=f"all {len(parts)} terrain chunks of map cell {cell}")
         folder = os.path.join(args.output, "MAP", "_COMBINED", name)
-        export.write_all(folder, rip, args.embed_textures, formats(args))
+        model = export.write_all(folder, rip, args.embed_textures, formats(args))
+        args.log.model(os.path.relpath(folder, args.output).replace(os.sep, "/"), f"map cell {cell}", model)
         written.append(os.path.join(folder, f"{name}.gltf"))
         v, t = rip.counts()
         manifest.append([os.path.relpath(folder, args.output), name, "-", str(len(parts)), str(v), str(t),

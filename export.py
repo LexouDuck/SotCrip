@@ -170,4 +170,7 @@ FORMATS = ("gltf", "dae", "obj")
 
 
 def write_all(folder, model, embed_textures=False, formats=FORMATS):
-    rexport.write_model(folder, to_model(model), formats, embed_textures=embed_textures)
+    """Write a Ripped in each format through riplib; returns the riplib model written."""
+    out = to_model(model)
+    rexport.write_model(folder, out, formats, embed_textures=embed_textures)
+    return out

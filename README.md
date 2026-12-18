@@ -12,7 +12,7 @@ ready-to-upload folders, one per model, each containing
 | `<texture>.png` | the textures, named as in the game, shared by all the formats |
 
 plus a `manifest.tsv` listing every model (folder, name, where it came from, vertex / triangle /
-texture counts) and an `errors.txt` for anything that could not be read.
+texture counts) and a `warnings.txt` for anything that could not be read.
 
 No GUI needed: plain Python 3.9+ with `numpy` and `Pillow` (and Blender for the `.blend` files).
 
