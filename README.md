@@ -149,8 +149,8 @@ output folder.
 | `skb.py` | `SKB` skeletons: bone hierarchy and rest pose |
 | `anb.py` | `ANB` animations: per-bone rotation tracks in their five packings, and the root track |
 | `blend.py` | the `.blend` files: Blender imports the glTF, materials are rebuilt as shader nodes |
-| `export.py` | glTF, COLLADA and OBJ writers (from CvSotNrip) |
-| `riplib/` | code shared by every *rip script (FF8rip, FF9rip, FFTrip, CvSotNrip, MGSrip, MPHDSrip, SotCrip, SC2rip; the same files in each): `discimage.py` + `ecm.py` read disc images (`.iso`/`.cue`/`.bin`/`.bin.ecm`), `ndsrom.py` DS ROMs |
+| `export.py` | a ripped model as the riplib model (`riplib/model.py`), which `riplib/export.py` writes as glTF, COLLADA and OBJ |
+| `riplib/` | code shared by every *rip script (FF8rip, FF9rip, FFTrip, CvSotNrip, MGSrip, MPHDSrip, SotCrip, SC2rip; the same files in each): `discimage.py` + `ecm.py` read disc images (`.iso`/`.cue`/`.bin`/`.bin.ecm`), `ndsrom.py` DS ROMs; `model.py` is the model every ripper builds before writing files (nodes, meshes, skins, materials, animations), which `export.py` writes as glTF, GLB, COLLADA and OBJ |
 | `tools/make_synthetic.py` | builds a fake `NICO.DAT` for testing |
 
 ## Credits

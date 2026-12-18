@@ -6,4 +6,6 @@ one, copy it to the others.
   discimage.py   disc images (.cue/.bin/.iso/.ecm) through ISO9660
   ecm.py         .ecm decoder, used by discimage
   ndsrom.py      Nintendo DS ROMs (.nds), same interface as discimage
+  model.py       the model every ripper builds (a small glTF-like scene graph)
+  export.py      writes a model as .gltf/.bin, .glb, .dae, .obj and the PNG textures
 """

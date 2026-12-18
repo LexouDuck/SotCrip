@@ -53,6 +53,9 @@ def rebuild_material(bpy, mat, folder, users):
     if info is None:
         return
     info = info.to_dict() if hasattr(info, "to_dict") else dict(info)
+    for k in ("overlay_texture", "overlay_texcoord", "overlay_image"):      # recorded by riplib
+        if k in mat:
+            info[k] = mat[k]
     nt = mat.node_tree
     old_base = None
     for n in nt.nodes:
