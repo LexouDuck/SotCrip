@@ -806,6 +806,7 @@ def main(argv=None):
     cli.add_list(p)
     cli.add_verbose(p)
     p.add_argument("--kind", help="with --list: list the archive's files of these kinds (nmo,nto,skb,...) instead")
+    cli.sort_help(ap, "sotcrip")
     args = ap.parse_args(argv)
     cmd_rip(args)
 

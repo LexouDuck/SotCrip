@@ -17,6 +17,8 @@ everywhere.
   --no-tex-anims  no texture animations (scrolling UVs, flipbooks, colour changes, their frames)
   --gltf-tex-anims  put the texture animations in the .gltf / .glb too (KHR_animation_pointer)
 
+sort_help(ap, game) puts them first in --help, in that order, then the ripper's own.
+
 adjust(args, model) applies the options that change a riplib Model (--fps, --no-bones, --no-anims, --no-tex-anims...) to it, once,
 before it is written.
 """
@@ -102,10 +104,11 @@ def add_blender(ap, note=""):
                          "blender on the PATH, or the usual install folders)" + (f"; {note}" if note else ""))
 
 
-def add_tmp(ap, note="decoded .ecm disc images, Blender's job lists...", aliases=()):
+def add_tmp(ap, note="decoded .ecm disc images, Blender's job lists...", aliases=(),
+            default="the system's temporary folder"):
     """--tmp DIR."""
     ap.add_argument("--tmp", *aliases, metavar="DIR", dest="tmp",
-                    help=f"folder for temporary files ({note}; default: the system's temporary folder)")
+                    help=f"folder for temporary files ({note}; default: {default})")
 
 
 def tempdir(args, prefix="rip_"):
@@ -171,3 +174,33 @@ def adjust(args, model):
     if getattr(args, "fps", 0):
         model.set_fps(args.fps)
     return model
+
+
+COMMON = ("list", "dump", "formats", "fps", "no_bones", "no_anims", "no_tex_anims", "gltf_tex_anims",
+          "blender", "tmp", "verbose")
+OUTPUT = ("out", "output")
+
+
+def sort_help(ap, game):
+    """Order --help (and the usage line): the inputs, -h and the output folder, then the
+    options every *rip script shares (COMMON, in that order), then the ripper's own (its
+    other options under "<game> options", its own groups after that)."""
+    by_dest = {a.dest: a for a in ap._actions}
+    common = [by_dest[d] for d in COMMON if d in by_dest]
+    top = [a for a in ap._actions if a.dest == "help" or a.dest in OUTPUT]
+    groups = list(ap._action_groups)
+    for g in groups:                           # take them out of whatever group holds them
+        g._group_actions[:] = [a for a in g._group_actions if a not in common and a not in top]
+    positional, optional = ap._positionals, ap._optionals
+    own = [a for a in optional._group_actions if a not in top]
+    optional._group_actions[:] = top
+    shared = ap.add_argument_group("options shared by every *rip script")
+    shared._group_actions[:] = common
+    mine = ap.add_argument_group(f"{game} options")
+    mine._group_actions[:] = own
+    others = [g for g in groups if g not in (positional, optional) and g._group_actions]
+    ap._action_groups[:] = [positional, optional, shared] + ([mine] if own else []) + others
+    order = (positional._group_actions + top + common + own
+             + [a for g in others for a in g._group_actions])
+    ap._actions[:] = order + [a for a in ap._actions if a not in order]
+    return ap
