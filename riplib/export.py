@@ -12,8 +12,9 @@ Writers for a riplib.model.Model, the same in every *rip script:
 write_model() writes the textures and a list of formats at once (.blend files through
 riplib.blend, which runs Blender once at the end). Texture animations
 (material channels: scrolling UVs, flipbooks, colour changes) go into the glTF only with
-tex_anims=True, through KHR_texture_transform + KHR_animation_pointer, which few programs
-read; COLLADA and OBJ have no way to hold them.
+tex_anims=True (--gltf-tex-anims), through KHR_texture_transform + KHR_animation_pointer,
+which few programs read (Blender's importer does, so the .blend files have them); COLLADA
+and OBJ have no way to hold them.
 """
 import io
 import json
@@ -837,10 +838,13 @@ def write_dae(folder, model, anims=True, variant=None, name=None):
 # --------------------------------------------------------------------------- all at once
 
 def write_model(folder, model, formats=("gltf",), tex_anims=False, embed_textures=False,
-                dae_anims=True, variant=None, name=None, comment=None, blend=None, hook=None, **job):
-    """The textures and every format asked for. 'blend' needs blend, a riplib.blend.BlendJobs,
-    which makes the .blend files at the end of the run (from the .gltf, or from a glTF written
-    for it); hook and job go with the model's job. Returns the paths written."""
+                dae_anims=True, variant=None, name=None, comment=None, blend=None, hook=None,
+                blend_tex_anims=True, **job):
+    """The textures and every format asked for. tex_anims: texture animations in the .gltf /
+    .glb (--gltf-tex-anims); blend_tex_anims: in the .blend (Blender imports them). 'blend'
+    needs blend, a riplib.blend.BlendJobs, which makes the .blend files at the end of the run
+    (from the .gltf if it holds what the .blend needs, else from a glTF written for it); hook
+    and job go with the model's job. Returns the paths written."""
     os.makedirs(folder, exist_ok=True)
     out = []
     if not embed_textures or set(formats) & {"dae", "obj", "blend"}:
@@ -859,6 +863,8 @@ def write_model(folder, model, formats=("gltf",), tex_anims=False, embed_texture
         elif fmt == "blend":
             if blend is None:
                 raise ValueError("write_model: the blend format needs a riplib.blend.BlendJobs")
-            j = blend.add(folder, model, gltf if not embed_textures else None, name, tex_anims, variant, hook, **job)
+            same = tex_anims == blend_tex_anims or not any(c.on_material for a in model.animations for c in a.channels)
+            j = blend.add(folder, model, gltf if not embed_textures and same else None, name, blend_tex_anims,
+                          variant, hook, **job)
             out.append(j["blend"])
     return out

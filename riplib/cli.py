@@ -15,6 +15,7 @@ everywhere.
   --no-bones      no skeletons: skinned meshes frozen in their rest pose, without joints
   --no-anims      no animations of the models (skeletons, morphs, parts); texture ones stay
   --no-tex-anims  no texture animations (scrolling UVs, flipbooks, colour changes, their frames)
+  --gltf-tex-anims  put the texture animations in the .gltf / .glb too (KHR_animation_pointer)
 
 adjust(args, model) applies the options that change a riplib Model (--fps, --no-bones, --no-anims, --no-tex-anims...) to it, once,
 before it is written.
@@ -141,6 +142,21 @@ def add_no_tex_anims(ap, note=""):
     ap.add_argument("--no-tex-anims", action="store_true",
                     help="no texture animations (scrolling or flipping textures, colour changes): not in "
                          "the model files, and no PNGs of their frames" + (f"; {note}" if note else ""))
+
+
+def add_gltf_tex_anims(ap, note="", levels=None):
+    """--gltf-tex-anims; levels: the kinds a ripper can choose from (e.g. ("safe", "all")),
+    the first one being what the bare option means (args.gltf_tex_anims: None or a level);
+    without: on / off (args.gltf_tex_anims: bool)."""
+    text = ("put the texture animations in the .gltf / .glb too, through KHR_texture_transform and "
+            "KHR_animation_pointer, which few programs read (default: off; the .blend has them anyway)")
+    if note:
+        text += f"; {note}"
+    if levels:
+        ap.add_argument("--gltf-tex-anims", nargs="?", choices=levels, const=levels[0], default=None,
+                        metavar="|".join(levels), help=text)
+    else:
+        ap.add_argument("--gltf-tex-anims", action="store_true", help=text)
 
 
 def adjust(args, model):
