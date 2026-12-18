@@ -13,8 +13,9 @@ everywhere.
   --tmp DIR       where temporary files go (decoded .ecm images...; default: the system's)
   --fps N         play the animations at N frames per second (default: the game's rate)
   --no-bones      no skeletons: skinned meshes frozen in their rest pose, without joints
+  --no-anims      no animations of the models (skeletons, morphs, parts); texture ones stay
 
-adjust(args, model) applies the options that change a riplib Model (--fps, --no-bones...) to it, once,
+adjust(args, model) applies the options that change a riplib Model (--fps, --no-bones, --no-anims...) to it, once,
 before it is written.
 """
 import os
@@ -127,11 +128,20 @@ def add_no_bones(ap, note=""):
                          "joints or the animations that move them" + (f" ({note})" if note else ""))
 
 
+def add_no_anims(ap, note=""):
+    """--no-anims."""
+    ap.add_argument("--no-anims", action="store_true",
+                    help="no animations of the models (skeletons, morphs, moving parts); the texture "
+                         "animations stay" + (f"; {note}" if note else ""))
+
+
 def adjust(args, model):
-    """Apply the options that change a riplib Model to it: --no-bones, --fps. Returns the
-    model."""
+    """Apply the options that change a riplib Model to it: --no-bones, --no-anims, --fps.
+    Returns the model."""
     if getattr(args, "no_bones", False):
         model.remove_bones()
+    if getattr(args, "no_anims", False):
+        model.remove_animations()
     if getattr(args, "fps", 0):
         model.set_fps(args.fps)
     return model

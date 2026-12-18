@@ -338,6 +338,13 @@ class Model:
         for a in self.animations:
             a.set_fps(fps)
 
+    def remove_animations(self):
+        """--no-anims: no node animations (skeletons, morphs, objects): only what clips do to
+        materials (texture animations) stays."""
+        for a in self.animations:
+            a.channels = [c for c in a.channels if c.on_material]
+        self.animations = [a for a in self.animations if a.channels]
+
     def remove_bones(self):
         """--no-bones: skinned meshes become plain meshes, frozen in the rest pose, and the
         joints go with the animation channels that move them (a joint stays, as a plain

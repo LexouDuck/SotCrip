@@ -606,7 +606,7 @@ def cmd_rip(args):
     nd = open_index(args.nicodat, args.cache or args.output, tmpdir=args.tmp)
     lib = Library(nd)
     skels = Skeletons(nd)
-    anims = Animations(nd, skels.keys, export.FPS) if args.anims != "none" else None
+    anims = Animations(nd, skels.keys, export.FPS) if not args.no_anims else None
     only = [s.strip() for s in args.only.split(",")] if args.only else None
     log.info("  finding the distinct models...")
     models = unique_models(nd, only)
@@ -791,8 +791,7 @@ def main(argv=None):
     p.add_argument("--no-mirror", action="store_true", help="keep the game's left-handed coordinates")
     p.add_argument("--no-vertex-colors", action="store_true")
     cli.add_no_bones(p)
-    p.add_argument("--anims", choices=("all", "none"), default="all",
-                   help="put every animation of a rigged model's skeleton in its glTF (default), or none")
+    cli.add_no_anims(p, "rigged models keep their skeleton")
     cli.add_fps(p, "30, the game's")
     p.add_argument("--root-motion", choices=("clip", "world", "none"), default="clip",
                    help="clip: every clip starts at the model's spot (default); world: where the "
