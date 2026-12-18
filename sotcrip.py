@@ -7,7 +7,7 @@ as .png.
     python sotcrip.py rip   NICO.DAT -o out            # everything
     python sotcrip.py rip   NICO.DAT -o out --only knight_A,player_A_dummy
     python sotcrip.py list  NICO.DAT                    # what is inside (names, kinds, sizes)
-    python sotcrip.py sample NICO.DAT -o sample.zip     # a small extract for debugging sotcrip
+    python sotcrip.py rip   NICO.DAT -o out --dump sample   # a small extract for debugging sotcrip
 
 NICO.DAT can be given as the file or the folder holding it; the European release's extra parts
 (XAB, XAC, XAD, XAE) are picked up from the same folder.
@@ -36,6 +36,7 @@ from nto import NtoError, decode_nto_file
 from skb import SkbError, parse_skb
 from anb import AnbError, parse_anb
 from riplib import discimage
+from riplib import cli
 from riplib.log import Log
 
 VERSION = "0.1"
@@ -560,7 +561,30 @@ def cmd_list(args):
                 print(f"{e.name}\t{e.container}\t{e.size}")
 
 
+DUMPS = {"files": "every named file of NICO.DAT, in <container>/ folders",
+         "sample": "sotc_sample.zip, a small zip of game files for debugging sotcrip, see --sample-models"}
+
+
+def dump(args, dumps):
+    if "files" in dumps:
+        nd = open_index(args.nicodat, args.cache or args.output)
+        dest = cli.dump_folder(args.output, "files")
+        for e in nd.entries:
+            target = os.path.join(dest, *e.container.split("/"), *e.name.replace("\\", "/").split("/"))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "wb") as f:
+                f.write(nd.read(e))
+        print(f"  {len(nd.entries)} files written to {dest}")
+        nd.close()
+    if "sample" in dumps:
+        dump_sample(args, os.path.join(cli.dump_folder(args.output, "sample"), "sotc_sample.zip"))
+
+
 def cmd_rip(args):
+    dumps = cli.dump_kinds(args, DUMPS)
+    if dumps:
+        dump(args, dumps)
+        return
     log = args.log = Log()
     nd = open_index(args.nicodat, args.cache or args.output)
     lib = Library(nd)
@@ -701,23 +725,23 @@ SAMPLE_MODELS = ["knight_A", "minotaur_A", "bird_A", "boss_A", "girl_A", "player
                  "e5_e5_m01_m0[12]_lyr*", "a1_oh_m01_m01_lyr*"]
 
 
-def cmd_sample(args):
-    """A small zip for debugging: the archive header, a listing of every file (with its first
-    bytes), a few models of each kind and the textures, skeletons and animations that go with
-    them."""
+def dump_sample(args, output):
+    """--dump sample: a small zip for debugging: the archive header, a listing of every file
+    (with its first bytes), a few models of each kind and the textures, skeletons and
+    animations that go with them."""
     try:
         nd = open_index(args.nicodat, args.cache)
     except Exception as ex:
         # the archive itself did not parse: send its start so the header can be looked at
         arch = open_game(args.nicodat)
-        with zipfile.ZipFile(args.output, "w", zipfile.ZIP_DEFLATED) as out:
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as out:
             out.writestr("start_of_nicodat.bin", arch.read(0, min(arch.size, 8 << 20)))
             out.writestr("error.txt", f"{type(ex).__name__}: {ex}\n{traceback.format_exc()}\n"
                          f"parts: {arch.paths} sizes: {arch.sizes}\n")
-        print(f"  NICO.DAT did not parse ({ex}); wrote its first 8 MB to {args.output} instead")
+        print(f"  NICO.DAT did not parse ({ex}); wrote its first 8 MB to {output} instead")
         return
-    budget = args.max_mb << 20
-    out = zipfile.ZipFile(args.output, "w", zipfile.ZIP_DEFLATED)
+    budget = args.sample_max_mb << 20
+    out = zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED)
     out.writestr("header.bin", nd.archive.read(0, nd.header.size))
     lines = ["name\tcontainer\toffset\tsize\tkind\tfirst32"]
     for e in nd.entries:
@@ -742,7 +766,7 @@ def cmd_sample(args):
 
     nmos = [e for e in nd.entries if e.kind == "nmo"]
     lib = Library(nd)
-    for pat in (args.models.split(",") if args.models else SAMPLE_MODELS):
+    for pat in (args.sample_models.split(",") if args.sample_models else SAMPLE_MODELS):
         hits = [e for e in nmos if fnmatch.fnmatch(base_key(e.name), pat.lower())][:6]
         for e in hits:
             if not add(e):
@@ -776,7 +800,7 @@ def cmd_sample(args):
             out.writestr(f"raw/{r.name}.bin", nd.archive.read(r.sector * nicodat.SECTOR, n))
             used += n
     out.close()
-    print(f"  wrote {args.output} ({os.path.getsize(args.output) >> 20} MB, {len(added)} files)")
+    print(f"  wrote {output} ({os.path.getsize(output) >> 20} MB, {len(added)} files)")
 
 
 def main(argv=None):
@@ -815,19 +839,15 @@ def main(argv=None):
                    help="also write a .blend per model (needs Blender, or its bpy module)")
     p.add_argument("--blender", help="the Blender program to use for --blend (default: on the PATH)")
     p.add_argument("--debug", action="store_true")
+    cli.add_dump(p, DUMPS)
+    p.add_argument("--sample-models", help="with --dump sample: comma-separated model names/wildcards to include")
+    p.add_argument("--sample-max-mb", type=int, default=60, help="with --dump sample: its size limit (default 60)")
     p.set_defaults(func=cmd_rip)
 
     p = sub.add_parser("list", help="list the archive's contents")
     common(p)
     p.add_argument("--kind", help="print the files of these kinds (nmo,nto,skb,...)")
     p.set_defaults(func=cmd_list)
-
-    p = sub.add_parser("sample", help="write a small zip of game files for debugging sotcrip")
-    common(p)
-    p.add_argument("-o", "--output", default="sotc_sample.zip")
-    p.add_argument("--models", help="comma-separated model names/wildcards to include")
-    p.add_argument("--max-mb", type=int, default=60)
-    p.set_defaults(func=cmd_sample)
 
     args = ap.parse_args(argv)
     if args.cmd != "rip" and not args.cache:

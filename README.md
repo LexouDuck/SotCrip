@@ -122,7 +122,7 @@ python sotcrip.py rip NICO.DAT -o out --only knight_A,player_A*     # model name
 python sotcrip.py rip NICO.DAT -o out --combine-maps
 python sotcrip.py rip NICO.DAT -o out --blend                         # also .blend files
 python sotcrip.py list NICO.DAT --kind nmo                           # what is inside
-python sotcrip.py sample NICO.DAT -o sotc_sample.zip                 # small extract for debugging
+python sotcrip.py rip NICO.DAT -o out --dump sample                  # small extract for debugging (out/_dump/sample/)
 ```
 
 The first run reads the whole archive once to index it (a minute or two) and caches the index in the
@@ -137,6 +137,7 @@ output folder.
 | `--no-vertex-colors` | leave out the vertex colours (the terrain's baked lighting) |
 | `--embed-textures` | also put the textures inside the `.bin` |
 | `--no-gltf`, `--no-dae`, `--no-obj` | leave out a format (with `--blend --no-gltf`, the glTF is only written for Blender to read, then removed) |
+| `--dump KINDS` | instead of ripping, write these (comma-separated) to `<out>/_dump/<kind>/` and stop: `files` (every named file of `NICO.DAT`, in folders by container), `sample` (`sotc_sample.zip`, a small zip of game files for debugging sotcrip; `--sample-models` and `--sample-max-mb` choose what goes in) |
 
 ## How it works
 

@@ -10,4 +10,5 @@ the others.
   model.py       the model every ripper builds (a small glTF-like scene graph)
   export.py      writes a model as .gltf/.bin, .glb, .dae, .obj and the PNG textures
   log.py         the console output: one row per model, warnings, totals
+  cli.py         the command-line options every ripper shares
 """
